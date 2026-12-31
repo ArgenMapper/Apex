@@ -1,0 +1,718 @@
+{
+  "offline_only": true,
+  "generated_at": "2026-11-22",
+  "files": [
+    {
+      "file": "ui/vendor/echarts.min.js",
+      "package": "echarts",
+      "version": "5.x",
+      "license": "Apache-2.0",
+      "bytes": 1034102,
+      "sha256": "bf4a223524e40b77c304bec67e1222cf551f14880cf42c69dc046558e11c07b1"
+    },
+    {
+      "file": "ui/vendor/gsap/gsap.min.js",
+      "package": "gsap",
+      "version": "3.12.7",
+      "license": "Standard No-Charge GreenSock License",
+      "bytes": 72304,
+      "sha256": "5468a19b889d234135baaad67b35ac892701f45fe3328b27eeab3aa4f4a479a7"
+    },
+    {
+      "file": "ui/vendor/gsap/ScrollTrigger.min.js",
+      "package": "gsap",
+      "version": "3.12.7",
+      "license": "Standard No-Charge GreenSock License",
+      "bytes": 43974,
+      "sha256": "d705d104381eeb97768ddc537f0f7a52fad6e3f168946b2400f0207298b22d8d"
+    },
+    {
+      "file": "ui/vendor/fonts/manrope-latin-wght-normal.woff2",
+      "package": "@fontsource-variable/manrope",
+      "version": "5.3.0",
+      "license": "OFL-1.1",
+      "bytes": 24836,
+      "sha256": "a30ddcd349703aff7464c34bef3fffdff405ee50c113440d7c8693c02d210972"
+    },
+    {
+      "file": "ui/vendor/fonts/manrope-latin-ext-wght-normal.woff2",
+      "package": "@fontsource-variable/manrope",
+      "version": "5.3.0",
+      "license": "OFL-1.1",
+      "bytes": 15120,
+      "sha256": "3911b66d9f2e005a4b989223405d0e5032619c668597ba467cc76a23c8fffcfb"
+    },
+    {
+      "file": "ui/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2",
+      "package": "@fontsource-variable/jetbrains-mono",
+      "version": "5.3.0",
+      "license": "OFL-1.1",
+      "bytes": 40404,
+      "sha256": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e"
+    },
+    {
+      "file": "ui/vendor/fonts/jetbrains-mono-latin-ext-wght-normal.woff2",
+      "package": "@fontsource-variable/jetbrains-mono",
+      "version": "5.3.0",
+      "license": "OFL-1.1",
+      "bytes": 15196,
+      "sha256": "79bfdab9ba467e26eea4122e6f2567e188dd8a09a8c730d501fc487c4ab99c6e"
+    },
+    {
+      "file": "ui/vendor/lucide/sprite.svg",
+      "package": "lucide-static",
+      "version": "1.77.0",
+      "license": "ISC",
+      "bytes": 15507,
+      "sha256": "e8827e901296c61be57f91d52f3899cf747619f3c75ddc4a4e9566d6ba7d8c8f"
+    },
+    {
+      "file": "ui/vendor/lucide/sprite-loader.js",
+      "package": "lucide-static (inline sprite loader)",
+      "version": "1.77.0",
+      "license": "ISC",
+      "bytes": 17170,
+      "sha256": "524d396fa82bb676589772c6556f8ce5a9e8f417d7c216e93517408e2f11b05b"
+    },
+    {
+      "file": "ui/vendor/three/three.module.min.js",
+      "package": "three",
+      "version": "0.187.0",
+      "license": "MIT",
+      "bytes": 392094,
+      "sha256": "f6cfd9a4a5f66dab5fce98337d765843f2f61787c6765cbd13506e50fd6e3dc7"
+    },
+    {
+      "file": "ui/vendor/three/three.core.js",
+      "package": "three",
+      "version": "0.187.0",
+      "license": "MIT",
+      "bytes": 421979,
+      "sha256": "9a7cc082a9165097abc231b02ae186d449aafbbf9590da4ec8d0a6c7bae64471"
+    },
+    {
+      "file": "ui/assets/planets/sun.jpg",
+      "package": "Solar System Scope (2k_sun.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 124911,
+      "sha256": "62f2b58630b07d112de36e6afa731ce2c466d9c507a80d6bba41ce8734c78924"
+    },
+    {
+      "file": "ui/assets/planets/earth.jpg",
+      "package": "Solar System Scope (2k_earth_daymap.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 74288,
+      "sha256": "a540bb73c48b43f3c0d8785729e5fa96fd6ac594e44ea4d7beb72cc564d394d4"
+    },
+    {
+      "file": "ui/assets/planets/earth_bump.jpg",
+      "package": "Three.js / NASA Blue Marble (earth_normal_2048.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "Public Domain / MIT",
+      "bytes": 59541,
+      "sha256": "604c59815cbeffa95b50f238e9f88712e000f1b6bcff59ba28b98a374f9eb00c"
+    },
+    {
+      "file": "ui/assets/planets/earth_clouds.jpg",
+      "package": "Solar System Scope (2k_earth_clouds.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 178229,
+      "sha256": "6c159ab067aef4c3f9c8fe78625da4d0e979fa25beaf09953032121bc632ea49"
+    },
+    {
+      "file": "ui/assets/planets/jupiter.jpg",
+      "package": "Solar System Scope (2k_jupiter.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 79021,
+      "sha256": "011f9cf920080020fbe79962da3d5714afb355658310ea5a47494ba1a4e57fb4"
+    },
+    {
+      "file": "ui/assets/planets/neptune.jpg",
+      "package": "Solar System Scope (2k_neptune.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 22851,
+      "sha256": "b81de595c9313422f1fc856470896902fca19051ceca7cbd2a01c2ca35f0bd34"
+    },
+    {
+      "file": "ui/assets/planets/mars.jpg",
+      "package": "Solar System Scope (2k_mars.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 99820,
+      "sha256": "881fa58b5ce094f7408b667f2993b445b7be3b5735277a7d512ae3d7126cb1e3"
+    },
+    {
+      "file": "ui/assets/planets/moon.jpg",
+      "package": "Solar System Scope (2k_moon.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 162370,
+      "sha256": "fb361a60ff9171400ade0270eee260bfe2132bae89e11309aeeb3bea5823d323"
+    },
+    {
+      "file": "ui/assets/planets/venus.jpg",
+      "package": "Solar System Scope (2k_venus_surface.jpg -> 1024x512)",
+      "version": "2026-offline-1024x512",
+      "license": "CC-BY-4.0",
+      "bytes": 122336,
+      "sha256": "284ad283276b1b377512974f1dcc6570fe9b3a9418388e111aabc0d885814b51"
+    },
+    {
+      "file": "ui/assets/previews/bento-night.jpg",
+      "package": "apex-structure-preview (QtWebEngine 640x360)",
+      "version": "2026-offline",
+      "license": "Internal",
+      "bytes": 28780,
+      "sha256": "5ce110168a272cb766d17c28a837177c9f46c55b782d6e2f43b1f9ef63f9cb38"
+    },
+    {
+      "file": "ui/assets/previews/bento-paper.jpg",
+      "package": "apex-structure-preview (QtWebEngine 640x360)",
+      "version": "2026-offline",
+      "license": "Internal",
+      "bytes": 28698,
+      "sha256": "422db266b73b8ab4a30e42ec3fa9570af960ec43768e61844a94080ea95cc144"
+    },
+    {
+      "file": "ui/assets/previews/director-night.jpg",
+      "package": "apex-structure-preview (QtWebEngine 640x360)",
+      "version": "2026-offline",
+      "license": "Internal",
+      "bytes": 23132,
+      "sha256": "a706d7756e3d515dfff14e3918d12936bb19c5e16de9500c4da0e6724af088da"
+    },
+    {
+      "file": "ui/assets/previews/director-paper.jpg",
+      "package": "apex-structure-preview (QtWebEngine 640x360)",
+      "version": "2026-offline",
+      "license": "Internal",
+      "bytes": 25277,
+      "sha256": "b7a440b8f95b62b34965e626e47d10d7127bbe55ea0d63235c0a42d6bb15612e"
+    },
+    {
+      "file": "ui/assets/previews/standard-night.jpg",
+      "package": "apex-structure-preview (QtWebEngine 640x360)",
+      "version": "2026-offline",
+      "license": "Internal",
+      "bytes": 29718,
+      "sha256": "5300e3cdaf316e47fe816a1d519f88188ddb08a19cffae497df4164ffc69778a"
+    },
+    {
+      "file": "ui/assets/previews/standard-paper.jpg",
+      "package": "apex-structure-preview (QtWebEngine 640x360)",
+      "version": "2026-offline",
+      "license": "Internal",
+      "bytes": 31562,
+      "sha256": "9a941903ea7c3a9aec7178309baf82024d82a226760b9c230aa3a6ea99c6e2a9"
+    },
+    {
+      "file": "ui/vendor/three/OrbitControls.js",
+      "package": "three (examples/jsm/controls/OrbitControls.js)",
+      "version": "0.187.0",
+      "license": "MIT",
+      "bytes": 40934,
+      "sha256": "d942d2dab8dd5237e05ea5809fd0ecd309077f0b98d3498908b4366d26107bc1"
+    },
+    {
+      "file": "ui/vendor/three/SVGLoader.js",
+      "package": "three (examples/jsm/loaders/SVGLoader.js)",
+      "version": "0.187.0",
+      "license": "MIT",
+      "bytes": 75982,
+      "sha256": "79ee43a7a995e67bbd2322f3c33e5d79a5ad6b9e4fd7230307c06813dbf8c637"
+    },
+    {
+      "file": "ui/vendor/lottie/lottie_light.min.js",
+      "package": "lottie-web (lottie_light.min.js)",
+      "version": "5.12.2",
+      "license": "MIT",
+      "bytes": 168236,
+      "sha256": "23cd2c01be3d4da8bb664645d03afaff40879c62dc5f8dfe075ab3aa35c108f3"
+    },
+    {
+      "file": "ui/assets/lottie/fire.json",
+      "package": "Google Noto Animated Emoji (1f525)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 29358,
+      "sha256": "96199d8e8fea7d90196b95b9a9e56b13af43e3817efe037bd9aa1e5215579838"
+    },
+    {
+      "file": "ui/assets/lottie/sparkles.json",
+      "package": "Google Noto Animated Emoji (2728)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 15584,
+      "sha256": "60b0b7e80faadfadef6972fbf63b707f01b022fe7662573dca0bbf76785863ad"
+    },
+    {
+      "file": "ui/assets/lottie/activity.json",
+      "package": "react-useanimations (activity)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 1759,
+      "sha256": "11ed110df4ab1cb434a526725884129a10914536d09e701feed129fd263f719e"
+    },
+    {
+      "file": "ui/assets/lottie/barChart.json",
+      "package": "react-useanimations (barChart2)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3370,
+      "sha256": "215360e5547068caf88b28e331704086a027b353ce98850f60f29cfb2767778f"
+    },
+    {
+      "file": "ui/assets/lottie/dollar.json",
+      "package": "react-useanimations (dollarSign)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 1347,
+      "sha256": "5fa5de9d7ff20b39103b5a4799cb2af274c8d45d22f9d4d641ceaf0e62fdf09f"
+    },
+    {
+      "file": "ui/assets/lottie/trending.json",
+      "package": "react-useanimations (trendingUp)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 1940,
+      "sha256": "ce40119a6b06dd7f92c634b49f85ecafb15841dca2ed788c87f6ca08274f7738"
+    },
+    {
+      "file": "ui/assets/lottie/creditCard.json",
+      "package": "react-useanimations (creditCard)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 1888,
+      "sha256": "b49dde6905f97345caf4bdebd7997de6a6679ebf9ebc6c9256fd72fc1cffe7f9"
+    },
+    {
+      "file": "ui/assets/lottie/calendar.json",
+      "package": "react-useanimations (calendar)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3244,
+      "sha256": "efc0a075571d96d7a7af218193e29445c9326e85a815713e5a61863b32619d00"
+    },
+    {
+      "file": "ui/assets/lottie/target.json",
+      "package": "react-useanimations (target)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3266,
+      "sha256": "e82ab3627a53b43fee4050cf56ed2c1678612aa65dfb5562e2882dfd5fa4ba2f"
+    },
+    {
+      "file": "ui/assets/lottie/explore.json",
+      "package": "react-useanimations (explore)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 1399,
+      "sha256": "6d07a26b709bc5444c63518ea98b335f94d31331645ab12f1a8280a51090d5ff"
+    },
+    {
+      "file": "ui/assets/lottie/clock.json",
+      "package": "react-useanimations (clock)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2315,
+      "sha256": "b0517da59418526349ecdcf27f4b5b3b62c643e5a053e5b61c1ab3523db54819"
+    },
+    {
+      "file": "ui/assets/lottie/film.json",
+      "package": "react-useanimations (film)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2213,
+      "sha256": "44769d4788a79468066ff9b866ca6b790ad1f97bf0af412099517eba274253fe"
+    },
+    {
+      "file": "ui/assets/lottie/play.json",
+      "package": "react-useanimations (playPauseCircle)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2071,
+      "sha256": "dcd0220bc6fcfb7471e56f77b85c93761e7949316b6bcf83c7189bf2080071ef"
+    },
+    {
+      "file": "ui/assets/lottie/star.json",
+      "package": "react-useanimations (star)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2050,
+      "sha256": "fa18d30e9cb1525d5b6fd6603898189493c1fb0441adda4abe6d188c67d09e86"
+    },
+    {
+      "file": "ui/assets/lottie/disc.json",
+      "package": "react-useanimations (disc)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2213,
+      "sha256": "3d3b567e0ce291758566580512ed900a48641c2a9fc4439f43ee7d2c386be252"
+    },
+    {
+      "file": "ui/assets/lottie/book.json",
+      "package": "react-useanimations (bookOpen)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3382,
+      "sha256": "90c72d59731b24248870f45c8012d855ec33dbf52d7640cc77f0c33e85c61a9c"
+    },
+    {
+      "file": "ui/assets/lottie/layers.json",
+      "package": "react-useanimations (layers)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3100,
+      "sha256": "4beabc90778bfc321572f261b0330f425c6e4c37416ae2648ab621216c6dec56"
+    },
+    {
+      "file": "ui/assets/lottie/settings.json",
+      "package": "react-useanimations (settings)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3534,
+      "sha256": "379db9d7b1788b1c6977fc40e1d06db6a0426f5ec8018659fb42940a7ab41ae1"
+    },
+    {
+      "file": "ui/assets/lottie/visibility.json",
+      "package": "react-useanimations (visibility)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2581,
+      "sha256": "ac302af71c970ad3309a76db02e12b92731b6afcc7c1c0ddc2d9d665ce0a669f"
+    },
+    {
+      "file": "ui/assets/lottie/search.json",
+      "package": "react-useanimations (searchToX)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 3185,
+      "sha256": "de5a5c24bd652571b707e447c95a39a83123701ffb1b351ea0411109f820a718"
+    },
+    {
+      "file": "ui/assets/lottie/cloud.json",
+      "package": "react-useanimations (cloud)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 1277,
+      "sha256": "1a9ccfb160e44fba3c78611cc81feab0cc35a05f015fbbc084c09c1669164c46"
+    },
+    {
+      "file": "ui/assets/lottie/cpu.json",
+      "package": "react-useanimations (cpu)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 5341,
+      "sha256": "08ac31d2c7a526f5e45ac077bcf954b137b6ce32477db20786990c53426f7b50"
+    },
+    {
+      "file": "ui/assets/lottie/user.json",
+      "package": "react-useanimations (user)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2113,
+      "sha256": "e8a110b9b43e99921c82011406a33638352bda4fab19b443a823e1931eb0c297"
+    },
+    {
+      "file": "ui/assets/lottie/alert.json",
+      "package": "react-useanimations (alertCircle)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2490,
+      "sha256": "44c61ede9d21bc71dfdf0283985549898cff767e83f619375ee6553fcb5781b2"
+    },
+    {
+      "file": "ui/assets/lottie/heart.json",
+      "package": "react-useanimations (heart)",
+      "version": "3.1.1",
+      "license": "MIT",
+      "bytes": 2421,
+      "sha256": "8f3ea1c015bc07c147f3eeb775fd246013cdfd53681f4e33e6b87209d80265c2"
+    },
+    {
+      "file": "ui/assets/lottie/lottie-registry.js",
+      "package": "Apex bundled offline Lottie registry (Noto Animated Emoji + react-useanimations)",
+      "version": "2.0.0",
+      "license": "MIT / Apache-2.0",
+      "bytes": 1512221,
+      "sha256": "b49c241fc8e2da141e28c0aadd77d40babbb6b10a958b7e2d2e54e7743239c31"
+    },
+    {
+      "file": "ui/vendor/driver/driver.js.iife.js",
+      "package": "driver.js",
+      "version": "1.3.1",
+      "license": "MIT",
+      "bytes": 20322,
+      "sha256": "3e3790dea8118c80a7a1d81af9454f8f6fe9a5dd180e843ce8ba638c5b446753"
+    },
+    {
+      "file": "ui/vendor/driver/driver.css",
+      "package": "driver.js",
+      "version": "1.3.1",
+      "license": "MIT",
+      "bytes": 3938,
+      "sha256": "4b398481a7ce8375af4d9f58f39410c73a0b70726fe513686d3d51c10ad76cb5"
+    },
+    {
+      "file": "ui/vendor/spin-wheel/spin-wheel-esm.js",
+      "package": "spin-wheel",
+      "version": "5.0.2",
+      "license": "MIT",
+      "bytes": 28184,
+      "sha256": "9e182c600afc5771de06317ffe4f7ffe1da237839751f941c933996a52d3a55d"
+    },
+    {
+      "file": "ui/assets/planets/emblems/finance.png",
+      "package": "microsoft/fluentui-emoji (Fluent 3D Money Bag)",
+      "version": "1.1.0",
+      "license": "MIT",
+      "bytes": 34132,
+      "sha256": "cec19b9cf0beac5bbd27a07dcbe1e68c54b04112b4641165705ccb920f230292"
+    },
+    {
+      "file": "ui/assets/planets/emblems/growth.png",
+      "package": "microsoft/fluentui-emoji (Fluent 3D Rocket)",
+      "version": "1.1.0",
+      "license": "MIT",
+      "bytes": 36274,
+      "sha256": "4636925a1dfc76a45dc83c08b983699d39143a0978f794a4e2dfb6cbffdcd7ab"
+    },
+    {
+      "file": "ui/assets/planets/emblems/entertainment.png",
+      "package": "microsoft/fluentui-emoji (Fluent 3D Clapper Board)",
+      "version": "1.1.0",
+      "license": "MIT",
+      "bytes": 29193,
+      "sha256": "1a6e2d6681865c8834b29576398f82045b170177e4e745d7bce210e80cc98561"
+    },
+    {
+      "file": "ui/assets/planets/emblems/wiki.png",
+      "package": "microsoft/fluentui-emoji (Fluent 3D Open Book)",
+      "version": "1.1.0",
+      "license": "MIT",
+      "bytes": 23903,
+      "sha256": "c6b7de9724d8ca47f900238d8cb34c2ac7346a12c8cea91c176b30f8a39d628d"
+    },
+    {
+      "file": "ui/assets/planets/emblems/strata.png",
+      "package": "microsoft/fluentui-emoji (Fluent 3D Fountain Pen)",
+      "version": "1.1.0",
+      "license": "MIT",
+      "bytes": 21802,
+      "sha256": "30a763b1def1fea0f443ee113ec5126bfa2187641e7bbcc8647117053f563b45"
+    },
+    {
+      "file": "ui/assets/lottie/money_bag.json",
+      "package": "Google Noto Animated Emoji (1f4b8)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 15238,
+      "sha256": "cec2ed2da127a72c38badcf31650241357959cffabab842ceaac0997798039c5"
+    },
+    {
+      "file": "ui/assets/lottie/money_wings.json",
+      "package": "Google Noto Animated Emoji (1f4b8)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 97230,
+      "sha256": "7dd190458aa147c095a85c1f1e87e8e5224216982723e9c162e5aca4c34730e7"
+    },
+    {
+      "file": "ui/assets/lottie/bullseye.json",
+      "package": "Google Noto Animated Emoji (1f3af)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 45947,
+      "sha256": "ae36f71945619fab24d26c18b01f8954a04648ee92d82d601a9a0b7e1e32a4c0"
+    },
+    {
+      "file": "ui/assets/lottie/banknote.json",
+      "package": "Google Noto Animated Emoji (1f4b8)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 62646,
+      "sha256": "7d72e50d378fc4c57e8703223ea134500874e4d08456bcf320728dc03d78b602"
+    },
+    {
+      "file": "ui/assets/lottie/chart_up.json",
+      "package": "Google Noto Animated Emoji (1f4c8)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 12551,
+      "sha256": "5a6495ae9e4feabf9e7ff5c18bd5aa81f6222a1aeebad597cc8379814f0f6ce0"
+    },
+    {
+      "file": "ui/assets/lottie/heart_color.json",
+      "package": "Google Noto Animated Emoji (2764_fe0f)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 8439,
+      "sha256": "7925790edd7ec4a4da6ccb9491c61a2e03705182e7db263f12d8e46a8fcddb79"
+    },
+    {
+      "file": "ui/assets/lottie/zap_color.json",
+      "package": "Google Noto Animated Emoji (26a1)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 89096,
+      "sha256": "9a746760dea14bcfe68bfa995a571a63d20805631432cd24d286a122f1ff5a2e"
+    },
+    {
+      "file": "ui/assets/lottie/alarm_color.json",
+      "package": "Google Noto Animated Emoji (23f0)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 36409,
+      "sha256": "78d204eb11cf05bff145a8f61545eca487b70dc3e15e4ac847170ad2e3bac3db"
+    },
+    {
+      "file": "ui/assets/lottie/hourglass.json",
+      "package": "Google Noto Animated Emoji (23f3)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 30043,
+      "sha256": "17753c7722f8cb190cac8244a47be6bc91a5e5fd7636e40da4d9270c581d3cd5"
+    },
+    {
+      "file": "ui/assets/lottie/rocket.json",
+      "package": "Google Noto Animated Emoji (1f680)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 81575,
+      "sha256": "2b6daf24cee4de340073838a7d97d07c097f2d3919b676d0e4e5fed8a2f23453"
+    },
+    {
+      "file": "ui/assets/lottie/clapper.json",
+      "package": "Google Noto Animated Emoji (1f3ac)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 38638,
+      "sha256": "a7ccc88c8e6e60b922b428b23c52f4f335a85c2a7758673c7461c235e285c0ef"
+    },
+    {
+      "file": "ui/assets/lottie/eyes_color.json",
+      "package": "Google Noto Animated Emoji (1f440)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 28242,
+      "sha256": "0dfcabf677099ebe20efacf98f680cf3aeac6f7b647228acda73917c65e2120f"
+    },
+    {
+      "file": "ui/assets/lottie/star_color.json",
+      "package": "Google Noto Animated Emoji (1f31f)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 73203,
+      "sha256": "6a2654898edd8c50b76c08600850641eaec8d0098b753f2f5b4829fbd64f62bf"
+    },
+    {
+      "file": "ui/assets/lottie/game_die.json",
+      "package": "Google Noto Animated Emoji (1f3b2)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 182164,
+      "sha256": "d013280a294f20c80ade5cadd82359f5ac289f3bea867fcf2ba07b7d99a6952c"
+    },
+    {
+      "file": "ui/assets/lottie/gamepad.json",
+      "package": "Google Noto Animated Emoji (1f3b2)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 182164,
+      "sha256": "d013280a294f20c80ade5cadd82359f5ac289f3bea867fcf2ba07b7d99a6952c"
+    },
+    {
+      "file": "ui/assets/lottie/roulette_color.json",
+      "package": "Google Noto Animated Emoji (1f3a1)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 60657,
+      "sha256": "504e41b3b734e97b556d35794deaee1b8586c4a7c78ca76c77382d97ea30a8bb"
+    },
+    {
+      "file": "ui/assets/lottie/book_color.json",
+      "package": "Google Noto Animated Emoji (1f4da)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 127896,
+      "sha256": "56a1307cebcdaf2635d8422af4df5cdf0b144aaeacea61d1c7f08f512350e35a"
+    },
+    {
+      "file": "ui/assets/lottie/globe_color.json",
+      "package": "Google Noto Animated Emoji (1f30e)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 192486,
+      "sha256": "3ca412dd737b6afa39fc04e89a54156a5fb42cc0192d0aec93b70093a62b5de7"
+    },
+    {
+      "file": "ui/assets/lottie/gear_color.json",
+      "package": "Google Noto Animated Emoji (2699_fe0f)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 7064,
+      "sha256": "e527fca47bf5494023b61230c1ea374a2efc115fa45051f7f11bb5420afa89d7"
+    },
+    {
+      "file": "ui/assets/lottie/search_color.json",
+      "package": "Google Noto Animated Emoji (1f50e)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 29202,
+      "sha256": "d8f41fe54ebbe21f0c17feb4eaaeeb6fed43c51fc44ae8cbe6c14648f50fbaed"
+    },
+    {
+      "file": "ui/assets/lottie/palette_color.json",
+      "package": "Google Noto Animated Emoji (1f308)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 13837,
+      "sha256": "e750f606615ddec792171cbd0f17994e1dd496d9ae794b21d57560a52d713688"
+    },
+    {
+      "file": "ui/assets/lottie/puzzle_color.json",
+      "package": "Google Noto Animated Emoji (1f4e6)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 25954,
+      "sha256": "ca462fd816de5fbdd3f3361fc3d624df1eabbcb5568d7a49da11f119900c96ec"
+    },
+    {
+      "file": "ui/assets/lottie/cloud_color.json",
+      "package": "Google Noto Animated Emoji (2601_fe0f)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 30315,
+      "sha256": "f73f62719dc2459d4c9676da41cf79eb2ac3f7e326ce4356b2822de4360cf653"
+    },
+    {
+      "file": "ui/assets/lottie/user_color.json",
+      "package": "Google Noto Animated Emoji (1f60e)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 25407,
+      "sha256": "17ca3ea161b36f64e17a55c9f92ff3aa794e3036ce799aa1b55748ed3d72a977"
+    },
+    {
+      "file": "ui/assets/lottie/lock_color.json",
+      "package": "Google Noto Animated Emoji (1f512)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 71825,
+      "sha256": "5e34a759e35adc74b470e198d597fb7e51a23aed83f5bccd31267d01cf5c25da"
+    },
+    {
+      "file": "ui/assets/lottie/pen_color.json",
+      "package": "Google Noto Animated Emoji (270d_fe0f)",
+      "version": "2024",
+      "license": "Apache-2.0",
+      "bytes": 80709,
+      "sha256": "c7e34b6a9f24088a72d60824a616b685e636e992b89123b0987f3bb3f181c482"
+    }
+  ]
+}

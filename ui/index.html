@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="theme-obsidian" data-motion="live">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' file: data: blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Apex // Core Ag-47</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vendor/driver/driver.css">
+  <link rel="stylesheet" href="vnext.css">
+</head>
+<body class="theme-obsidian anim-full" data-active-app="hub">
+  <!-- Pantalla de carga inmediata en HTML+CSS puro (antes del parseo JS) -->
+  <div id="aegis-loading-overlay" class="app-splash-overlay is-active is-immediate" data-state="loading" role="status" aria-live="polite" aria-label="Cargando Apex // Core Ag-47">
+    <div class="app-splash-card app-growth tone-cyan is-static">
+      <div class="app-splash-eyebrow">APEX // BETA 1 · CORE Ag-47 · SILVER</div>
+      <div class="app-splash-title">APEX</div>
+      <div class="app-splash-sub">Iniciando espacio de trabajo y módulos locales…</div>
+      <div class="app-splash-stage-row">
+        <span class="app-splash-stage">Cargando interfaz…</span>
+        <span class="app-splash-pct">18%</span>
+      </div>
+      <div class="app-splash-bar" aria-hidden="true">
+        <div class="app-splash-fill is-boot-init"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grips perimetrales para redimensionado nativo Frameless -->
+  <div class="resize-grip n" data-resize-edge="top"></div>
+  <div class="resize-grip s" data-resize-edge="bottom"></div>
+  <div class="resize-grip w" data-resize-edge="left"></div>
+  <div class="resize-grip e" data-resize-edge="right"></div>
+  <div class="resize-grip nw" data-resize-edge="top-left"></div>
+  <div class="resize-grip ne" data-resize-edge="top-right"></div>
+  <div class="resize-grip sw" data-resize-edge="bottom-left"></div>
+  <div class="resize-grip se" data-resize-edge="bottom-right"></div>
+
+  <div id="app-shell" data-active-app="hub">
+    <!-- Capa decorativa sutil por tema (SVG local inline sin URLs remotas) -->
+    <div id="app-theme-Backdrop" aria-hidden="true"></div>
+
+    <!-- 1. Barra Superior Ligera OS (1 fila limpia, arrastrable) -->
+    <header id="os-topbar" role="banner"></header>
+
+    <!-- 2. Sidebar Contextual Exclusivo de la Super-App Activa (oculto en Hub) -->
+    <aside id="left-sidebar" role="navigation" aria-label="Navegación de aplicación" hidden></aside>
+
+    <!-- 3. Lienzo Principal de la Super-App (sin pestañas tipo navegador) -->
+    <main id="center-workspace" role="main">
+      <div id="viewport"></div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="contextmenu-root"></div>
+  <div id="tooltip-root"></div>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="js/qwebchannel.js"></script>
+  <script src="vendor/gsap/gsap.min.js" defer></script>
+  <script src="vendor/gsap/ScrollTrigger.min.js" defer></script>
+  <script src="vendor/lottie/lottie_light.min.js" defer></script>
+  <script src="vendor/driver/driver.js.iife.js" defer></script>
+  <script src="vendor/lucide/sprite-loader.js" defer></script>
+  <script src="vendor/echarts.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

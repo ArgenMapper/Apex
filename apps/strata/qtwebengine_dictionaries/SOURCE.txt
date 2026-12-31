@@ -1,0 +1,4 @@
+https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries/+/refs/heads/main/
+Spanish dictionary es-ES-3-0.bdic, renamed for Qt WebEngine.
+English dictionary en-US-10-2.bdic, renamed en-US.bdic for Qt WebEngine.
+Both are bundled for offline spellcheck; see the accompanying licenses.

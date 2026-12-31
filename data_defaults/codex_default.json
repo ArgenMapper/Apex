@@ -1,0 +1,524 @@
+{
+  "schema_version": 2,
+  "encryption": {
+    "enabled": false,
+    "kdf": null,
+    "version": 0
+  },
+  "id": "f0000000-0000-4000-8000-000000000001",
+  "slug": "aegis_prime",
+  "title": "Archivo Central // Sector Vespera",
+  "description": "Enciclopedia relacional sobre el Directorio Helios, la anomalía del Meridiano Cero y los operadores de Bastión Vespera.",
+  "eras": [
+    "I. Fundación Orbital",
+    "II. Fractura del Meridiano",
+    "III. Protocolo Vespera"
+  ],
+  "entities": [
+    {
+      "id": "f1000000-0000-4000-8000-000000000001",
+      "code": "FAC-01",
+      "type": "faction",
+      "name": "Directorio Helios",
+      "subtitle": "Consorcio autónomo de contención científica y logística polar",
+      "era": "I. Fundación Orbital",
+      "faction_id": "f1000000-0000-4000-8000-000000000001",
+      "portrait": "data:image/png;base64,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",
+      "tabs": {
+        "summary": "El **Directorio Helios** es una organización tecnocrática independiente establecida para estudiar la [[Resonancia Taquiónica]] y operar plataformas móviles en regiones de tormenta magnética.\n\nSu sede principal opera desde [[Bastión Vespera]], bajo el mando estratégico de [[Kaelen Vance]] y el destacamento de escolta dirigido por [[Soren Kross]].",
+        "history": "Fundado treinta años antes del [[Incidente del Meridiano Cero]], Helios comenzó como una red de estaciones meteorológicas subárticas. Tras el colapso de las rutas orbitales, absorbió ingenieros civiles y especialistas de reconocimiento del [[Concordato Sideral]].",
+        "classified": "DIRECTIVA INTERNA 09-A: Helios mantiene tres reactores de pulso sellados bajo el glaciar de [[Bastión Vespera]]. El acceso requiere doble firma criptográfica de [[Kaelen Vance]]."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 6"
+        },
+        {
+          "key": "Clase",
+          "value": "Potencia Científica"
+        },
+        {
+          "key": "Jurisdicción",
+          "value": "Cinturón Boreal Autónomo"
+        },
+        {
+          "key": "Sede Central",
+          "value": "Bastión Vespera"
+        },
+        {
+          "key": "Doctrina",
+          "value": "Investigación y Autonomía"
+        },
+        {
+          "key": "Efectivos Activos",
+          "value": "4.200 Operadores"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Capacidad I+D",
+          "value": 94
+        },
+        {
+          "label": "Logística Móvil",
+          "value": 86
+        },
+        {
+          "label": "Proyección Militar",
+          "value": 68
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000003",
+          "type": "Subordinado",
+          "note": "Directora Ejecutiva de Operaciones"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000005",
+          "type": "Origen",
+          "note": "Base matriz de comando"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000002",
+          "type": "Conflicto",
+          "note": "Disputa por soberanía de relés orbitales"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    },
+    {
+      "id": "f1000000-0000-4000-8000-000000000002",
+      "code": "FAC-02",
+      "type": "faction",
+      "name": "Concordato Sideral",
+      "subtitle": "Coalición industrial de las metrópolis ecuatoriales",
+      "era": "I. Fundación Orbital",
+      "faction_id": "f1000000-0000-4000-8000-000000000002",
+      "portrait": "data:image/png;base64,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",
+      "tabs": {
+        "summary": "El **Concordato Sideral** agrupa los conglomerados orbitales que sobrevivieron al [[Incidente del Meridiano Cero]]. Reclama derechos exclusivos sobre los yacimientos de [[Resonancia Taquiónica]] cercanos a [[Bastión Vespera]].",
+        "history": "Durante la primera década posterior a la fractura atmosférica, el Concordato intentó absorber al [[Directorio Helios]]. La deserción del comandante [[Soren Kross]] frustró el bloqueo militar sobre el corredor norte.",
+        "classified": "Monitoreo de señales confirma fragatas de reconocimiento del Concordato orbitando a baja altitud cada 72 horas."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 5"
+        },
+        {
+          "key": "Clase",
+          "value": "Coalición Industrial"
+        },
+        {
+          "key": "Régimen",
+          "value": "Consejo Corporativo"
+        },
+        {
+          "key": "Capital",
+          "value": "Puerto Cenit"
+        },
+        {
+          "key": "Estado Diplomático",
+          "value": "Tregua Vigilada"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Flota Pesada",
+          "value": 91
+        },
+        {
+          "label": "Estabilidad Interna",
+          "value": 54
+        },
+        {
+          "label": "Ciberinteligencia",
+          "value": 79
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000001",
+          "type": "Conflicto",
+          "note": "Tensión fronteriza activa"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000004",
+          "type": "Conflicto",
+          "note": "Antiguo oficial desertor buscado"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    },
+    {
+      "id": "f1000000-0000-4000-8000-000000000003",
+      "code": "OP-01",
+      "type": "character",
+      "name": "Kaelen Vance",
+      "subtitle": "Directora de Estrategia Cuántica — Directorio Helios",
+      "era": "III. Protocolo Vespera",
+      "faction_id": "f1000000-0000-4000-8000-000000000001",
+      "portrait": "data:image/png;base64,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",
+      "tabs": {
+        "summary": "**Kaelen Vance** coordina las operaciones científicas y tácticas del [[Directorio Helios]] desde la torre central de [[Bastión Vespera]]. Diseñó los amortiguadores de campo que permiten trabajar cerca de focos de [[Resonancia Taquiónica]].",
+        "history": "Sobreviviente directa del [[Incidente del Meridiano Cero]], Vance reconstruyó la red de sensores polares y reclutó a [[Soren Kross]] para liderar las escuadras de incursión profunda.",
+        "classified": "Presenta exposición crónica controlada a pulsos taquiónicos (índice 0.42). Utiliza implante neural aislado offline.\n\n[HABILIDADES]\n• Pulso de Amortiguación (Activa): Despliega un domo de fase que reduce un 40% la interferencia electromagnética.\n• Cálculo de Horizonte (Pasiva): Incrementa un +25% la precisión táctica de todos los operadores del [[Directorio Helios]].\n• Sobrecarga Meridiana (Definitiva): Canaliza [[Resonancia Taquiónica]] pura para inhabilitar sistemas hostiles."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 6"
+        },
+        {
+          "key": "Clase",
+          "value": "Supporter / Estratega"
+        },
+        {
+          "key": "Rango",
+          "value": "Directora Nivel V"
+        },
+        {
+          "key": "Afiliación",
+          "value": "Directorio Helios"
+        },
+        {
+          "key": "Especialidad",
+          "value": "Física de Campos y Criptografía"
+        },
+        {
+          "key": "Estado",
+          "value": "En Servicio Activo"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Estrategia",
+          "value": 96
+        },
+        {
+          "label": "Intelecto",
+          "value": 98
+        },
+        {
+          "label": "Combate Directo",
+          "value": 62
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000001",
+          "type": "Aliado",
+          "note": "Mando ejecutivo"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000004",
+          "type": "Aliado",
+          "note": "Coordinación táctica de campo"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000006",
+          "type": "Personalizado: Investigadora Líder",
+          "note": "Autora del modelo de contención"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    },
+    {
+      "id": "f1000000-0000-4000-8000-000000000004",
+      "code": "OP-02",
+      "type": "character",
+      "name": "Soren Kross",
+      "subtitle": "Comandante de Vanguardia Acorazada",
+      "era": "III. Protocolo Vespera",
+      "faction_id": "f1000000-0000-4000-8000-000000000001",
+      "portrait": "data:image/png;base64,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",
+      "tabs": {
+        "summary": "**Soren Kross** dirige la División Rompehielos de [[Bastión Vespera]], responsable de escoltar convoyes del [[Directorio Helios]] a través de tormentas de [[Resonancia Taquiónica]].",
+        "history": "Antiguo capitán de asalto del [[Concordato Sideral]]. Durante el [[Incidente del Meridiano Cero]] se negó a ejecutar la orden de abandono sobre los laboratorios civiles y evacuó al equipo de [[Kaelen Vance]].",
+        "classified": "Código de autorización balística OMEGA-4. Mantiene contacto encubierto con informantes disidentes dentro del Concordato.\n\n[HABILIDADES]\n• Bastión Móvil (Activa): Fija el exoesqueleto al terreno y absorbe el daño dirigido a operadores aliados cercanos.\n• Rompehielos Polar (Pasiva): Ignora penalizaciones climáticas en rutas de [[Bastión Vespera]].\n• Asalto Acorazado (Definitiva): Rompe líneas defensivas enemigas con descarga térmica."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 6"
+        },
+        {
+          "key": "Clase",
+          "value": "Defender / Vanguardia"
+        },
+        {
+          "key": "Rango",
+          "value": "Comandante de Vanguardia"
+        },
+        {
+          "key": "Unidad",
+          "value": "Escuadrón Égida-04"
+        },
+        {
+          "key": "Equipamiento",
+          "value": "Exoesqueleto Pesado Mk.IV"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Táctica de Campo",
+          "value": 92
+        },
+        {
+          "label": "Resistencia",
+          "value": 95
+        },
+        {
+          "label": "Sigilo",
+          "value": 71
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000003",
+          "type": "Aliado",
+          "note": "Jefa de operaciones"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000001",
+          "type": "Aliado",
+          "note": "Comandante de defensa"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000002",
+          "type": "Conflicto",
+          "note": "Orden de captura vigente"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    },
+    {
+      "id": "f1000000-0000-4000-8000-000000000005",
+      "code": "LOC-01",
+      "type": "location",
+      "name": "Bastión Vespera",
+      "subtitle": "Ciudadela geotérmica semienterrada en la dorsal ártica",
+      "era": "III. Protocolo Vespera",
+      "faction_id": "f1000000-0000-4000-8000-000000000001",
+      "portrait": "data:image/png;base64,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",
+      "tabs": {
+        "summary": "**Bastión Vespera** es una fortaleza industrial anclada sobre una falla geotérmica en el paralelo 78°N. Funciona como cuartel general del [[Directorio Helios]] y laboratorio primario para aislar la [[Resonancia Taquiónica]].",
+        "history": "Construida originalmente como silo sísmico, fue expandida por [[Kaelen Vance]] y fortificada por [[Soren Kross]] tras el [[Incidente del Meridiano Cero]].",
+        "classified": "Nivel Subterráneo -07 alberga el archivo físico desconectado de red para preservación civilizatoria."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 5"
+        },
+        {
+          "key": "Clase",
+          "value": "Ciudadela Geotérmica"
+        },
+        {
+          "key": "Coordenadas",
+          "value": "78°14'N 15°32'E"
+        },
+        {
+          "key": "Fuente Energética",
+          "value": "Geotermia de Ciclo Cerrado"
+        },
+        {
+          "key": "Temperatura Exterior",
+          "value": "-46 °C promedio"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Integridad Blindaje",
+          "value": 93
+        },
+        {
+          "label": "Autonomía Energética",
+          "value": 99
+        },
+        {
+          "label": "Accesibilidad",
+          "value": 28
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000001",
+          "type": "Aliado",
+          "note": "Instalación soberana"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000007",
+          "type": "Origen",
+          "note": "Única estación intacta en el radio norte"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    },
+    {
+      "id": "f1000000-0000-4000-8000-000000000006",
+      "code": "LORE-01",
+      "type": "lore",
+      "name": "Resonancia Taquiónica",
+      "subtitle": "Fenómeno físico-energético de distorsión de fase temporal corta",
+      "era": "II. Fractura del Meridiano",
+      "faction_id": null,
+      "portrait": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAYAAACLz2ctAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAS6ElEQVR4nO2da2xlV3XHf+vcp5/Xz/Ez9jSTorRJqzZFIIKmSR8fKiakVYEyKQMiJRFRUgbQQBKRIUFhggIkCKVJFAppkUgZl4cokCAhgRQ6FCjQVHzgWSaZh18ztsf29eM+z9n9sO+dsT0e+1772Gefe/dPGo3m+Hiddc/879qvtfaWlv6rFT7RkEwCkMlmrT1rryIc3yxZLFvACtASKFaAlkCxArQEihWgJVCsAC2BYgVoCRQrQEugRCu5qXjrbbi33rbpfbltu2PtmWLP+e0viT39MUjP++bPus+p5KZKxGepLbxrfo/8kWPQmtrR51QUAcsk7rh1w5+bvvRj7VVIa4r8kWOogWHyR44Rf/zojkVC2we0XE56nvjjR5Gx0xdFuFOR0ArQsj7riFC1tPr+GCtAy5VZI8LFww/6LkIrQMvGrBCh2zfE4uEHfW2OrQAtm1MSYWTiDG7fkK99QitAS2Wk52l+4mEiE2d8HZhYAVoqRhbSND/xsK+j42h5rmgjyjPqm92brMBWNVh7Btor5OHJj7J4+EHcgWGKH3xEi3IhvSWbNgJaqqYcCct9wu2MjqPVzJJXeq+fRSvWnqH2slmin3wA78gx3IFh0v/44S2tmNgIaNk6PqyYWAFatsc2RWgFaNk+2xChFaDFH9aIsHD3hyr6NStAi3+URAg6n7ASrAAt/mJHwZYwYQVoCRQrQEugVFUTUpc4EVQ8BrEExOPgREp/HNzSWqvKZsHzwHP1n3weCjkkn9fXLVfECnAt0RiqsQkamlCNjRCNrf6564FytbAiugFR8Tg4Dkjk4jUABVAsIMvLkFlClpegWNi9zxICrAABYnFUa5teUI/F9bViQQsml4NCHinkdSaIurSfZ6QUAZ2Va60i2l4sriNmPKEF3ZrSgizkkYU0kp7T9uqc+hWg46BaUtDahko2gFLI0iLMTmvhFbYYqZSCfA7J52BJXxKAWCmyNrag2jtRHV1INgPpOWRhvm6b6voToONoAbR1QjSKZJaR8xPI4rxuXneKQgGZn4P5OSTioJpT0JJC7elDdXQjszOQz9SdEOtHgCJ4bZ147R2ooqsTKGenkZy/qUoV4XrI/CzMz0IiCe1dqO4eitEIzuwFODe+qqmvZepCgKqhCbWnF6+5BSc9jzM5Zkz/S3JZmBxFZuI4vQN4nd14iSRyfhLJLAXt3o5T2wKMRFDdvaiWFJLNEDl7CslnjRHfKgp5nKkJJD2LtLajBodhYR6ZmgTXDdq7HaNma0JUogG3tx+cCM7MeZz0nLbno4879XllagKvtQ2vcw+k2ohMjiO5jDH+bUaleoEaXQnxUp24A0OIWyRy9hWc9FzQLlWNk54jcvYVxC3iDgzhpTqCdmlHqK2aEBHUnn5UawqZOodMn1u3Mx+KmgsAsnDyN6iuHlRbB4Ig56sfoAT1eSu5r3b6gI6D6htENTQhk2N6bq0WUEr3A7MZVE8/RCPIxGjNTNfURhMciaAGhlHJRmT8bO2IbwWyMI+Mn0UlG1EDwxCJBO2SL4RfgI6D6h9CxeLI2ClkeTFoj3YMWV5Exk6hYnFU35Befw454f4EIrrZjSeQ8dOIz30dE5FsFhk/jUokUH2Deu05xIRagGpPv+7zTYzWhfjKSDaLTIyWJtj7g3ZnW4RWgKqtQ492z43XdLN7JWR5ETk3jmpNodrCO0UTylGwSjagunqQuQs1OeCoFFmYh2QS1dUD2YzOrgkZ4YuAkQiqbxDJZfU8X50j0+eRXE73B0M4Mg6dAFV3L0hpLqxOMkY2RClk8iyIXvcOG6ESoGpo0okFM+dsavtKCgVk5hyqJYVqaAram6oIjwBFUHt6kWxG59JZViHpOSSbRe3pDdXUTGgEqNo6IJ6AqYmgXTETpWBqXNeghGhUHA4BOg6qvQuZn6ur+b5qkWwWSc+h2rtCs0oSCi9Vqh0iEWR2OmhXjEcuTOuZgtb2oF2pCPMF6Diotk5dw2FiJrNplMo+VXtnKKKg8R56za0QjYKNfpUzOw3RqH53hmO8AFVrSpdOBlG9FlIkl0UyGV33bDhG14QkWlootKSQ9BkcH2ybVLOy0/a8fIZodzexdItvNneiJsTotWCvOQUKnMWtHYJyZQ7w9P88xM0b3VJc5sLcBcZ+/UO+/cXjjPxolOUr3Hr9e7/Cl94xtE2fTvDQ6x/gm9u0UsZZTIMqdWEWFnyy6j9G14S4sTgyN0Nu+Ur/9Vsjky2yaUJ7tJGOrkY6ut7CH7z+Lbzvwn/x6O2Hefa3l6/A5F0/lgQ93GyWLP69v8TcDIV4krzBNSHm9gGjMb3BjyGpVtGO13P0q1/mvuuC9qQKlpdQsdjlO3wZhLECVI16TVMy/ka/bRG9mjseupNrgvajQsrvrvwuTcTcPmBDE1IsIFvdpapKTv3rQf7ssV/of8RbGbz+Ju56/xHeekPHqpcUve5W3nrdZ3nk55eu/eyxN/I7j61n9a959ucf5c+v9Jw1VNJprwYp5HXSRkMTGFobbXAEbAwu+uXTjL70TY6+/c185Ptr92cZ5lW/b26TthYns6w32jQUMwXoRHS/JRf0ysc0//bNH1Fcc3Vo+HcD8WZL5PP6XRq6KmKkVypeijDF3MY37gavnGU0aB+2Q16/Q1Xe+dUwjBQgsQTArvX/NqLjhuvZu+bayyfX78OZiBRLrUg8EawjV8BMAcb1t1WCTj6I/yHvue3Vay7+nJ/9JBBvtsTFL3HczAho5ijYiZR2ow+m5iOe6uWPbv4H7v3Am/mTNbmd89/9As+FqU1WSr9Lx8yCJXMFqHZ3U8a9t4/wyu0b31M8OcLhB7/Fhd1xyT+Ua+wgxFABOmbt/lRc5uXvfpK77/8qvw56YL4VvDqPgKq7B+KVT7Kqnj4QB7dU56pyK0bD+SwytXv1wNlT3+Lo3ffz1dO79sgts/Y9u4nSwKO9C6W86qLgLr1nM+OyQST3voHHjv8Tf9cdtCe1ya5EwKq/SZ6HiseJnBvTv78LhUh6iez/aN93E3d/5CjvXLkEl7qJD334DXznsNn9v7XvuXySE66L5PPIxNkAvNoYMyOgV2Vz4RsFZk9+h0fe/mYe/enq9Y/UX7yfe18XniW4VTiOPkTRQAwVoKsP/guMaZ598itMrrrWw5ve/87QZMKsQiJmDepWYK4AI06wFf4/eYrP/PfqKBi97h285y9DFgVF9Ls0NAIaWRPiiYMXj5NoadFn7vrEJf+il33zJBJf8/lyfO3z3+Ddr/1bLm35k+LWe97NP3//c7xMJZ+3kues558/JJNJVCxOMR7HEWfbdTV1c06IFEoL6AFn8uZ//EW+9Is1uTCvehsfeKP55Y5lVEy/Q8kbkNixDmbWhOQLePk8jqvP4vX/nIvLa0KUm1/nOb/hqc99h3d96q+4lFPcxM23H+JVX/4Uv7lo70r+Vfqctf7593m9ZBO5fF4XKfnUD6z9mhDP1Zm8ieAX0PPffpp/+fWai8OHuO/vza+5BXQSQrFgByHVIsvLqAYTMnlP8fkvfI/VedFRXnfHe7kxBOMRr6ER8bmq0E/MXAsGyCyhurp1H8b3ieiv867rvl7x3Re+9h6u/9rl1zfvZFf3HL9RsbjOhjb42FeDI6B+aWZEwXBSfnfld2kixgqQYkEnpDY2B+1JeGls0gmpBm9nbK4AAVlcwGts1hOpluqIOHiNzcii2cdYGP0/Kwvzem/o5pCMOA1CNadARO+raDBmC7CQ1yeFh2CbMeNoadMbugddV7MJRgsQQNLzqIZGVMLfZapaRiWSqIaGUJwiZbwAncU0FIvQ3hW0K+GhvQuKxR3Y1s5/jBcgnofMzaBaWsHQ4mqjiMVRLa3I7Iyxqx8rMV+AoA+mcV19/IBlQ1RHl86ATofjMJ9QCBDPQ2anUak2lM8pS7WESiZRrW36OIsQRD8IiwABmbug9znp7gvaFTMRge5+yOf0uwoJoREgSiHnJ/VZwalwHMKym6hW3TrI+clQnSIaHgECkllCFuZRnT1Gbzu768RiqM4eZGEeMTjxYD1CJUAAmZoE5eoDmkN0KuSOIYLqvQqUq99NyDCyJmQze+rCNO7AEM7AEE4Vp6abfK7HVu15nXvwWlqIjJ1BYjGIXWoZgvIv9DUhmyG5DM7MFF6qXZ8lUqd4zSm8tg6cmSm9ZBlCzKwJqcRedhyFoNo6kOUlpIrjHHbFvx22pxqb9WefnkLOjW/bXjXUfk1Ihcj5cSSzhOobrKv5QZVsQPUNIplF5PzG4jOdUAsQpZCJUSSfQ/UP14UIVbIB1T+E5HLIxFioplzWI9wCBL1KMn4GKeRRA3tRNZxBrRqbUQPDpY2GzoRmtWMjwi9A0GufY6eR7DKq/6pQHFNaLaolheq/CskuI+OnwTVzq41qqQ0BQikSntWnhfcOoLp7a2OeUATV3YPqHUAW0sj42ZqIfGXMLcvcCkoh58Ygl0F19UCyAZkYNbooZ0NiMVTvVahEApmaDNUab6XUlgBLyNwFyGb06HhoHzJzTqd0hQiVatdLjspFRk8h2XDO821GTQoQ0PUQZ15Gdfei9vRBaxsqPYvkdn631e2gEklUd79OLEjPI9OTNdPfW4/a6QOuh+sik2PI6GmU4+AO7sXr7jMzszoWx9vThzu4F+UIMnpadydqWHxQwxFwJZJZQs68jNPTj9fegbf3Gl2uODsdeERUiaTexb6lFS8awZmZwjk3Hvr5vUqpCwECoBTO3AxOepZ8vAHV3gktV0MmAwtzuoDb3aXRZcTRdbstbaiGBigWkalJovmsHuHWifigngRYplTkJOlZPV/Y0oba04fq7kWWFmF5Qe8m5Xc9bSyuTy5vbEY1Neui8UwGOT+hyyc9D+pgJWct9SfAMp6nR8bzs0gsjmpNaUE2t6BA702zvKTLAPI5KJT2qtksOonoXaliMX1CZTyhhVdOoC3kkdlpJD3vv8hDSP0KcCWFPDIzhcxMQTSmBdPQpP9ubbt4m4LSIYoueB5uTL8+r1DURyFI5PJ9bIoFHVEzS1rQYZ2T3CGsANdSLCDpOUjPIQCOoyNaPKF3G3UiWmzlv0FvpO5pUeK5+pTyfE5HzBpatdgJrAA3w/P0SHmd0XL5JKLdOMmpVqnteUCL8YSyJsTaM9tezdeEWGqH8NaEWHvG26vkPt8GId7iLMtLOqAq5c/Iz9oz157T7M/uFLYJtgSKFaAlUKwALYFiBWgJFCtAS6DUyVLcAdyR+1EvvJvYc79a87Nr8T79WdzyqdQvPUrsEy/AzR+ncNeNK+77AZGD9+lv7GU/A+eZ/URe3NgLdeg4xVsGL7dX8rF4/H68yX8n+r4nqYF6voqo+wjo3ftZXEaIHtxP7IER5Ib7cW++9HPnmf3EDj6Kw4249x5Y8ZujRI7eRPy2m4gd3Fx83PxxirdA5IH9xA7eSWRyhb1991Acuf+ys4XrgfoW4L578G4A5z+e0hHn5HdxJsF7zYE1N55Etrn1nveaG2Hy+8hJgH2oXuCGP8UDvDcdRJ7ZT/R/t/eMMFInTXCl/ArGgf69rE471YKRn55ccW0Q99j30CVDo0QeuA3nJFfgWugHxk8hHMAdOYQ8/wO4ZQj2gfOJ/QCo1/r9eczHCnATvLtO4N0F8vydRFf1H0eJHH0bkZNrVhrW9A9X9w334n36IDyzH4ePU9v1bpVRnQBbU5A2//inbTN+CmEI0AJyBo9TvOUhvB9uFOVKvHgfsRfXXixF1hsOokqCVIeGgDOwmb0ap6I+oPPbXwKQP3JMi7BWKPf5/uYe3eSW+4Q/fmHVbfLcczgM4r3u2i0/yvnxD4BR5CzAtahXD8JL/1nnnfAKBRh7+mPI2GnUwHCoRagOfIb88e9RGDlB4d4DwK9w3vcoTu9BiiMnKDxyEJ6/c50R7QvIS6BueQhvX/ma7gOW7a0cOa/Li/cRfR7cR05QGCmNvD+hha4OHacwcoLiHwO9b6U4coLioa2LPUxIS//VlRWhtqbIHzmm96cbO0388aOrmmNvcRYRf7MvrD1z7W2UDZP73DcASNxx66Y2K28B0vPEHz9aE5HQYg7VdUGsCC0+U1FNyCryOZJPfpTFww/iDgxT/OAjND/xMJmleRxHLyB5nj9da2vPXHsb6WbHa0JkIU3zEw8TmTiD2zfE4uEHL9bIWizVUFVNyCqyWaKffADvyDHcgWGkvRNKhyT71ektf3OtPfPsVaKbna8JKfUJ80eOUXzyK0QmztD8xMNkp85vy2yZcgj3q6jG2jPLHviRjLBiYHKxObYDE0uF+NNxK4mw3Ce0o2NLpfg3ckjPXxyY2CkaS6X4OnQtj47tPKGlUnyfO5GFtJ2stlTMzkze2RUTS4VUnoxQAZcN01ckMFjqD3+TEbZCKRKW8wkt9UPkG8crum9nI6C1Z+1tgl3AtQSKFaAlUKwALYFiBWgJFCtAS6BYAVoCxQrQEihWgJZA+X+2Y2dvuduXXgAAAABJRU5ErkJggg==",
+      "tabs": {
+        "summary": "La **Resonancia Taquiónica** es una oscilación electromagnética anómala liberada tras el [[Incidente del Meridiano Cero]]. Inutiliza enlaces satelitales no apantallados pero permite almacenar densidades extremas de energía limpia.",
+        "history": "Catalogada formalmente por [[Kaelen Vance]] en [[Bastión Vespera]]. Tanto el [[Directorio Helios]] como el [[Concordato Sideral]] compiten por sintetizar cristales estabilizadores.",
+        "classified": "ADVERTENCIA: La resonancia sin jaula Faraday induce eco cronológico de 1.8 milisegundos en relojes atómicos no corregidos."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 6"
+        },
+        {
+          "key": "Clase",
+          "value": "Anomalía Física"
+        },
+        {
+          "key": "Clasificación",
+          "value": "Riesgo Energético Clase IV"
+        },
+        {
+          "key": "Frecuencia Base",
+          "value": "412.8 THz modulada"
+        },
+        {
+          "key": "Contramedida",
+          "value": "Malla de Bismuto-Grafeno"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Densidad Energética",
+          "value": 97
+        },
+        {
+          "label": "Peligrosidad",
+          "value": 85
+        },
+        {
+          "label": "Comprensión Teórica",
+          "value": 64
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000007",
+          "type": "Origen",
+          "note": "Surgimiento a escala planetaria"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000003",
+          "type": "Aliado",
+          "note": "Principal investigadora"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    },
+    {
+      "id": "f1000000-0000-4000-8000-000000000007",
+      "code": "EVT-01",
+      "type": "event",
+      "name": "Incidente del Meridiano Cero",
+      "subtitle": "Colapso de la red de ascensores orbitales y tormenta de fase inicial",
+      "era": "II. Fractura del Meridiano",
+      "faction_id": null,
+      "portrait": "data:image/png;base64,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",
+      "tabs": {
+        "summary": "El **Incidente del Meridiano Cero** marca la fractura del anillo colector solar y la primera descarga global de [[Resonancia Taquiónica]]. Obligó a toda infraestructura crítica a operar en arquitecturas locales aisladas.",
+        "history": "Durante las 14 horas del evento, [[Soren Kross]] aseguró el corredor de evacuación hacia [[Bastión Vespera]], permitiendo que [[Kaelen Vance]] consolidara la autonomía técnica del [[Directorio Helios]] frente al [[Concordato Sideral]].",
+        "classified": "Los registros de caja negra sugieren que la sobrecarga del colector fue provocada por un experimento no autorizado en órbita alta."
+      },
+      "attributes": [
+        {
+          "key": "Rareza",
+          "value": "★ 6"
+        },
+        {
+          "key": "Clase",
+          "value": "Evento Global"
+        },
+        {
+          "key": "Fecha Registro",
+          "value": "Año 00 // Día 214"
+        },
+        {
+          "key": "Epicentro",
+          "value": "Estación Cenit-Alfa"
+        },
+        {
+          "key": "Impacto",
+          "value": "Apagón de red global permanente"
+        }
+      ],
+      "stats": [
+        {
+          "label": "Severidad Histórica",
+          "value": 100
+        },
+        {
+          "label": "Pérdida Satelital",
+          "value": 98
+        }
+      ],
+      "relations": [
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000006",
+          "type": "Subordinado",
+          "note": "Desencadenó la anomalía"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000002",
+          "type": "Conflicto",
+          "note": "Fragmentación de sus colonias"
+        },
+        {
+          "target_id": "f1000000-0000-4000-8000-000000000001",
+          "type": "Origen",
+          "note": "Impulsó su autonomía definitiva"
+        }
+      ],
+      "created_at": "2026-11-07T09:00:00-03:00",
+      "updated_at": "2026-11-07T09:00:00-03:00",
+      "revision": 1,
+      "deleted_at": null,
+      "origin_device_id": "11111111-2222-4333-8444-555555555555"
+    }
+  ],
+  "created_at": "2026-11-07T09:00:00-03:00",
+  "updated_at": "2026-11-07T09:00:00-03:00",
+  "revision": 1,
+  "deleted_at": null,
+  "origin_device_id": "11111111-2222-4333-8444-555555555555"
+}

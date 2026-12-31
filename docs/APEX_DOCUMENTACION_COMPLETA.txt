@@ -1,0 +1,1043 @@
+================================================================================
+APEX — DOCUMENTACIÓN COMPLETA DE FUNCIONAMIENTO, ARQUITECTURA Y FUNCIONALIDADES
+================================================================================
+Propósito de este archivo:
+  Documento técnico y funcional exhaustivo pensado para ser entregado a otra IA
+  (o a un colaborador) como contexto completo del proyecto Apex, sin necesidad
+  de mostrar la interfaz ni inspeccionar el código fuente. Todo lo descrito aquí
+  corresponde a funciones realmente implementadas en el repositorio local.
+
+Nombre de la aplicación: Apex (nombre técnico histórico del núcleo: AEGIS)
+Plataforma principal: Escritorio Windows (100% offline-first; nube opcional)
+Stack principal: Python 3 + PySide6 (Qt6) + QtWebEngine (Chromium embebido) +
+                 QWebChannel + Frontend Vanilla ES Modules + Three.js + ECharts +
+                 Driver.js + Strata Studio embebido.
+Estética vigente: Apex vNext (superficies limpias sin bordes duros 1px, sin
+                  clip-path agresivos, sin backdrop-filter blur sobre scroll,
+                  soporte bilingüe Español / Inglés).
+
+================================================================================
+ÍNDICE GENERAL
+================================================================================
+ 1. RESUMEN EJECUTIVO Y FILOSOFÍA DE DISEÑO
+ 2. ARQUITECTURA TÉCNICA, SEGURIDAD INTERNA Y ALMACENAMIENTO LOCAL
+ 3. EXPERIENCIA DE ENTRADA: ONBOARDING, HUB SOLAR 3D, NAVEGACIÓN Y CTRL+K
+ 4. APARIENCIA, TEMAS (23), MODOS PRO/RPG, LAYOUTS Y RENDIMIENTO
+ 5. MÓDULO 1 — FINANZAS (7 SUB-VISTAS + BI PERSONAL + DESPENSA/STOCK + EXPORTACIÓN)
+ 6. MÓDULO 2 — DESARROLLO PERSONAL (6 PILARES + ESTUDIANTE + CV STUDIO + RPG)
+ 7. MÓDULO 3 — ENTRETENIMIENTO (CATÁLOGO + IMPORTADORES + JUEGOS DE MESA + RULETA)
+ 8. MÓDULO 4 — WIKI / CÓDICE (ENCICLOPEDIA [[ ]], GRAFO RELACIONAL, LÍNEA DE TIEMPO)
+ 9. MÓDULO 5 — STRATA STUDIO (SUB-APP NATIVA EMBEBIDA PARA ESCRITURA POR CAPAS)
+10. SISTEMA TRANSVERSAL DE CONTACTOS Y RADAR UNIFICADO DE 30 DÍAS
+11. AJUSTES Y PREFERENCIAS (LOS 5 BLOQUES COMPLETOS)
+12. SEGURIDAD, PRIVACIDAD, BÓVEDA E2EE (.apexvault), BACKUPS Y NUBE OPCIONAL
+13. INTEGRACIÓN CON WINDOWS, WIDGET DE ESCRITORIO, INSTALADOR Y SCRIPTS CLI
+14. MOTOR DE TUTORIALES INTERACTIVOS (DRIVER.JS) Y ATAJOS DE TECLADO
+15. MAPA TÉCNICO DEL BACKEND (140 ACCIONES DISPATCH + 29 SLOTS NATIVOS + DATOS)
+16. GUÍA DE CONTEXTO PARA DELIBERAR IDEAS CON OTRA IA
+
+================================================================================
+1. RESUMEN EJECUTIVO Y FILOSOFÍA DE DISEÑO
+================================================================================
+Apex es una suite personal modular todo-en-uno para escritorio Windows diseñada
+bajo el principio "local-first / offline-first". Unifica cinco mundos (Super-Apps)
+bajo un mismo entorno visual y una misma base de datos local en JSON atómico:
+
+  1. Finanzas: control patrimonial completo, múltiples cuentas y perfiles,
+     BI financiero personal (solvencia, burn-rate, autonomía), pagos/deudas y
+     préstamos UVA, gastos compartidos (Vaquita), recibo de sueldo/aguinaldo,
+     Despensa y Stock físico (incluyendo Ropa y Calzado), Diezmo opcional,
+     Presupuesto, e Inflación y Dólar (Argentina: Blue/MEP/Oficial, IPC, UVA).
+  2. Desarrollo Personal: gestión diaria (Hoy & Enfoque con Pomodoro y Matriz
+     Eisenhower), modo Estudiante (prácticas profesionales, horas
+     extracurriculares, horario semanal y directorio), Mapa de Objetivos
+     interactivo tipo árbol, Calendario + Timeline visual, Hábitos & Gráficos,
+     Contactos unificados y Constructor de CV (Currículum) WYSIWYG con
+     exportación offline a PDF vectorial A4 y Word (.docx).
+  3. Entretenimiento: catálogo cultural multimedia (películas, series, anime,
+     libros/manga, videojuegos) con pósters cacheados localmente, importadores
+     offline y reparación de metadatos, cola "Para ver y En curso", curación de
+     "Vistas y favoritas", módulo exclusivo de Juegos de mesa (colección,
+     partidas y 3 anotadores integrados: Puntos, Truco y Generala), y Ruleta
+     física 100% offline.
+  4. Wiki / Códice: base de conocimiento multi-códice con enlaces internos
+     [[Título]], categorías y campos personalizados, Grafo Relacional
+     interactivo y Línea de Tiempo por eras.
+  5. Strata Studio: aplicación editorial independiente embebida nativamente
+     dentro de Apex para escritura de novelas, guiones, investigación y
+     documentos por capas en formato propio .strata, con conmutación instantánea
+     Ctrl+Tab manteniendo la sesión viva.
+
+Principios de diseño clave:
+  - Soberanía total de datos: todo se guarda localmente en %APPDATA%\Apex
+    (con migración automática y no destructiva desde la ruta histórica
+    %APPDATA%\AEGIS). No requiere cuenta ni internet para funcionar.
+  - WebView estrictamente offline: el motor Chromium embebido bloquea tráfico
+    saliente directo a internet mediante LocalOnlyUrlInterceptor. Las únicas
+    conexiones externas permitidas son explícitas, disparadas desde Python a
+    pedido del usuario (cotizaciones de dólar/UVA, búsqueda pública de AniList
+    para portadas, o sincronización opcional con Supabase).
+  - Dos identidades de uso conmutables en 1 clic:
+      * Modo Profesional (Pro): terminología sobria y ejecutiva.
+      * Modo RPG: capa opcional de gamificación con niveles, XP, rachas,
+        energía y Tienda de Recompensas personalizables.
+  - Bilingüe nativo (Español / Inglés) sincronizado entre Apex y Strata Studio.
+
+================================================================================
+2. ARQUITECTURA TÉCNICA, SEGURIDAD INTERNA Y ALMACENAMIENTO LOCAL
+================================================================================
+2.1. Capas del sistema
+  - Punto de entrada: main.py
+    Arranca QApplication (PySide6), aplica preferencias de renderizado GPU/OpenGL
+    de core/display_prefs.py, crea la ventana principal sin marco nativo
+    personalizable, registra la bandeja del sistema (QSystemTrayIcon), inicializa
+    el Widget Flotante de Finanzas (si está habilitado) y carga ui/index.html en
+    QtWebEngineView.
+  - Puente Python <-> JavaScript: core/bridge.py (AegisBridge sobre QWebChannel)
+    Expone 29 métodos @Slot directos y un despachador unificado dispatch(action,
+    payload) con 140 acciones estructuradas por dominio.
+  - Validación y esquemas: core/schemas.py
+    Normaliza y garantiza retrocompatibilidad de todos los estados JSON
+    (config.json, command_state.json, codex_*.json, contactos, entretenimiento,
+    juegos de mesa, CV Studio, perfiles financieros, etc.).
+  - Persistencia atómica: core/storage.py
+    Escrituras atómicas (archivo temporal + reemplazo seguro) para evitar
+    corrupción por cortes de luz o cierres abruptos. Gestiona respaldos manuales,
+    respaldos diarios rotativos, carpeta espejo externa y bóvedas cifradas.
+  - Seguridad del WebView y datos: core/security.py
+      * Content Security Policy estricta (script-src 'self', style-src 'self').
+      * LocalOnlyUrlInterceptor: bloquea peticiones de red no locales desde el
+        WebView.
+      * LockedWebEnginePage: bloquea navegación externa no autorizada y popups.
+      * WriteRateLimiter: limita ráfagas de escritura anómalas.
+      * Validación de JSON seguro (rechaza NaN/Infinity, profundidad excesiva),
+        validación de texto/centavos, detección de MIME real por magic bytes para
+        imágenes/adjuntos, validación anti path-traversal (Zip Slip) en archivos
+        empaquetados y detección de ciclos de dependencias en el Mapa de Objetivos.
+      * Sanitización anti-XSS en todos los campos renderizados y en fórmulas CSV
+        (prevención de CSV Injection en exportaciones).
+      * Portapapeles nativo seguro: bridge.copy_to_clipboard(text, sensitive)
+        usa QApplication.clipboard() para evitar fallos de navigator.clipboard en
+        WebView local; si sensitive=True (ej. CBU/alias/teléfono), limpia el
+        portapapeles automáticamente tras un intervalo de seguridad.
+
+2.2. Estructura de datos locales (%APPDATA%\Apex)
+  - config.json: tema, nivel de animaciones, códice activo, geometría de ventana,
+    preferencias regionales (idioma, moneda, país/feriados), preferencias de
+    Strata, ui_prefs (modo Pro/RPG, layout Bento/Clásica, densidad, bordes,
+    pantalla de inicio, visibilidad de módulos), desktop_prefs (autoarranque
+    Windows, cerrar a bandeja, widget flotante), estado de nube.
+  - command_state.json: estado maestro del operador (perfil, avatar, modo RPG,
+    energía, sprint, tareas, campañas/objetivos, treasury completo,
+    student_workspace, ledger, contactos, entertainment, boardgames, cv_studio).
+  - codex_<slug>.json: un archivo independiente por cada Wiki / Códice creado.
+  - posters/: portadas de entretenimiento comprimidas y cacheadas localmente.
+  - media/ y stock_attachments/: imágenes locales y adjuntos de tickets,
+    facturas o garantías vinculados a artículos de Despensa y Stock.
+  - backups/ y daily_backups/: copias manuales y automáticas diarias (con punto
+    preventivo pre_restore antes de cualquier restauración).
+  - security/: metadatos de PIN, clave maestra envuelta (AES-256-GCM + PBKDF2)
+    y registro de auditoría de eventos de seguridad.
+
+================================================================================
+3. EXPERIENCIA DE ENTRADA: ONBOARDING, HUB SOLAR 3D, NAVEGACIÓN Y CTRL+K
+================================================================================
+3.1. Asistente de Bienvenida (Onboarding en 5 pasos — ui/js/modules/onboarding.js)
+  Se lanza automáticamente si el usuario no tiene datos previos o al iniciar en
+  modo prueba limpia (--fresh-test). Permite configurar desde cero:
+  - Identidad del operador (nombre y perfil inicial).
+  - Estilo de experiencia (Profesional vs RPG) y nivel de complejidad financiera.
+  - Módulos activos y preferencias de idioma/moneda.
+  - Prueba rápida de rendimiento gráfico (runQuickPerfProbe) para sugerir nivel
+    de animaciones óptimo.
+  - Opción de sembrar datos de ejemplo (seedSampleDataFromOnboarding) para
+    explorar la app con contenido realista o empezar completamente en blanco.
+  - Al finalizar, ofrece iniciar el Tour guiado interactivo del Hub Solar 3D.
+
+3.2. Hub Solar 3D (ui/js/modules/hub-director.js)
+  Pantalla principal interactiva construida con Three.js + OrbitControls +
+  SVGLoader:
+  - Cámara 100% libre (rotar, paneo, zoom) alrededor de un sistema solar donde
+    cada planeta representa un mundo / Super-App:
+      1. Finanzas (con sus lunas orbitales para cada sub-vista)
+      2. Desarrollo Personal (con sus 6 lunas orbitales, incluyendo CV)
+      3. Entretenimiento (con sus 5 lunas orbitales)
+      4. Wiki / Códice (con sus 3 lunas orbitales)
+      5. Strata Studio (planeta dedicado que abre el estudio embebido)
+  - Emblemas 3D realistas levitando sobre el polo norte de cada planeta; al hacer
+    clic en un planeta, la cámara enfoca el sistema local, el emblema se eleva y
+    se despliegan sus lunas rocosas interactivas para entrar directo a una
+    sub-vista.
+  - Cabecera del Hub con "pulso financiero y diario" (métricas rápidas sin abrir
+    módulos) y Dock inferior con acceso directo al Sistema Solar, Perfil del
+    operador y Ajustes.
+  - Adaptación automática a los 23 temas visuales (paleta de luz, nebulosa,
+    anillos y fondos).
+
+3.3. Barra Superior Global y Navegación
+  - Botón "Volver al Hub" y breadcrumb del módulo activo.
+  - Insignia visible "MODO PRUEBA LIMPIA" cuando se ejecuta con --fresh-test.
+  - Lanzador rápido de Paleta de Comandos (Ctrl+K).
+  - Toggle de Modo Privacidad (oculta/difumina todos los montos sensibles en 1
+    clic o con Ctrl+Shift+P).
+  - Menú Rápido de Temas con vista previa en vivo al pasar el cursor (sin perder
+    el tema actual si se cancela con Escape).
+  - Selector instantáneo de layout: Bento Superior | Sidebar Clásica.
+  - Botón de Ajustes y botón de Tutorial contextual (lanza el tour Driver.js del
+    módulo exacto donde está el usuario).
+  - Menú de Perfil del Operador (avatar, nombre, estado de cuenta/nube).
+  - Controles de ventana personalizados (minimizar, maximizar, pantalla completa
+    F11, cerrar / minimizar a bandeja).
+  - Historial de navegación atrás/adelante (Alt+← / Alt+→) y pila de
+    Deshacer / Rehacer (Ctrl+Z / Ctrl+Y, hasta 50 acciones).
+
+3.4. Paleta Global de Comandos y Captura Rápida en Lenguaje Natural (Ctrl+K)
+  Motor central en ui/js/app.js que combina búsqueda cruzada + acciones rápidas:
+  - Entrada financiera en lenguaje natural (presionar Enter y registra al
+    instante en Finanzas -> Movimientos):
+      * Gasto: "$4500 comida kiosco" o "-4500 supermercado"
+      * Ingreso: "+120000 sueldo"
+      Reconoce automáticamente categorías por palabra clave (comida, super,
+      almuerzo, cena, cafe, transporte, nafta, ocio, cine, juego, estudio,
+      sueldo, etc.) y asigna fecha de hoy y cuenta principal.
+  - Entrada rápida de tareas:
+      * "tarea repasar finanzas mañana" o "t: estudiar para parcial"
+      Crea directamente la tarea en Desarrollo Personal -> Hoy.
+  - Búsqueda instantánea cruzada:
+      * Vistas y sub-módulos de todas las Super-Apps (incluidos saltos directos
+        a Juegos de mesa -> Anotador de Truco, Generala o Puntos).
+      * Tareas, objetivos, fichas del Códice/Wiki, contactos, obras del catálogo
+        de Entretenimiento y cambio rápido de cualquiera de los 23 temas.
+
+================================================================================
+4. APARIENCIA, TEMAS (23), MODOS PRO/RPG, LAYOUTS Y RENDIMIENTO
+================================================================================
+4.1. Catálogo completo de los 23 temas visuales (sincronizados con Strata Studio)
+  Agrupados en Oscuros, Claros y Color:
+   1. theme-night            — Night (Apex vNext) [oscuro moderno por defecto]
+   2. theme-paper            — Paper (Apex vNext) [claro editorial moderno]
+   3. theme-obsidian         — Moderno Oscuro (superficie grafito estilo Linear)
+   4. theme-dusk             — Gris Crepúsculo (bajo contraste duro para lectura)
+   5. theme-daylight         — Modo Claro
+   6. theme-sepia            — Papel Editorial
+   7. theme-victorian        — Época Victoriana
+   8. theme-synthwave        — Retro Años 80
+   9. theme-linen            — Minimalista Sereno
+  10. theme-aurora           — Aurora Carmesí
+  11. theme-frosted          — Cristal Difuminado
+  12. theme-midnight-cyan    — Midnight Cyan
+  13. theme-slate-hybrid     — Slate Hybrid
+  14. theme-slate-hybrid-dark— Slate Aero Dark (azul pizarra estilo cristal)
+  15. theme-arctic-frost     — Arctic Frost
+  16. theme-obsidian-gold    — Obsidian Gold (negro carbón + dorado champán)
+  17. theme-sand-mauve       — Sand & Mauve
+  18. theme-mint-sage        — Verde Claro & Blanco
+  19. theme-noir-violet      — Negro & Morado
+  20. theme-forest-dark      — Verde Oscuro
+  21. theme-toolnova         — Toolnova Cyber
+  22. theme-nexora           — Nexora Sapphire
+  23. theme-sao-aincrad      — Órbita Estelar (tema inspirado en UI sci-fi)
+
+4.2. Controles finos de interfaz
+  - Estilo de iconos/superficies: Vívidos | Translúcidos.
+  - Densidad visual: Compacto | Equilibrado | Amplio.
+  - Radio de esquinas: Nítidas | Estándar | Suaves.
+  - Navegación: Bento Superior (barra flotante/píldoras) o Sidebar Clásica
+    (colapsable con Ctrl+B).
+  - Nivel de animaciones: Fluida (full) | Sutil (subtle) | Directa (off/reduced).
+  - Velocidad de transición: Rápida | Fluida | Directa.
+  - Guardián de rendimiento automático (monitoreo de FPS p95) y HUD de FPS en
+    tiempo real activable con Ctrl+Shift+F.
+  - Perfiles de renderizado GPU/OpenGL para Windows (core/display_prefs.py) para
+    resolver parpadeos o compatibilidad de drivers, con reinicio asistido.
+
+================================================================================
+5. MÓDULO 1 — FINANZAS (7 SUB-VISTAS + BI PERSONAL + STOCK + EXPORTACIÓN)
+================================================================================
+Módulo núcleo implementado en ui/js/modules/treasury.js y 19 submódulos
+especializados en ui/js/modules/finances/*.js.
+Soporta múltiples monedas (ARS / USD / EUR / otras según configuración regional),
+modo Privacidad (oculta montos), explicación contextual (?) en cada métrica
+(explain.js) y perfiles financieros múltiples.
+
+5.0. Perfiles Financieros Múltiples y Modo Consolidado (profiles.js)
+  - Permite crear varios perfiles financieros separados (ej. Personal, Negocio,
+    Pareja, Emprendimiento), editarlos, cambiar entre ellos o activar el
+    "Modo Consolidado" que agrega cuentas, flujos y patrimonio de todos los
+    perfiles en una sola vista sin mezclar sus registros.
+
+5.1. Sub-vista 1: Panel Financiero (wallet — vnext-overview.js, bi-charts.js,
+     salary-income-hub.js, worker-tools.js, daily-tools.js, payslip-modal.js,
+     income-rules.js)
+  - KPIs principales del mes seleccionado:
+      * Patrimonio Financiero (cuentas + inversiones - deudas) vs Patrimonio
+        Total con Bienes Físicos (suma la valuación de Despensa y Stock).
+      * Liquidez disponible, Ingresos del mes, Gastos del mes, Resultado neto
+        y Tasa de ahorro.
+      * Tarjeta dedicada de Activos Físicos (buildPhysicalAssetsKpiCard) y
+        sparklines de paridad.
+  - Sub-pestaña / bloque de BI de Solvencia Personal (bi-charts.js):
+      * Burn-Rate mensual y Autonomía financiera (Runway en meses con la
+        liquidez actual).
+      * Cobertura de Gastos Fijos Comprometidos vs Ingresos Fijos.
+      * Composición del Patrimonio (gráficos interactivos ECharts).
+      * Cálculo automático de flujos fijos pendientes del mes.
+  - Cupo Diario Seguro (daily-tools.js):
+      * Calcula cuánto dinero seguro se puede gastar por día hasta el próximo
+        cobro, descontando automáticamente todos los compromisos fijos
+        pendientes del ciclo.
+      * Alerta de desfasaje de fecha de cobro (buildPaydayMismatchAlert).
+  - Hub de Salario, Recibo de Sueldo y Herramientas del Trabajador:
+      * Recibo de sueldo editable (payslip-modal.js) con conceptos remunerativos,
+        deducciones y neto.
+      * Conversión de gastos a "horas laborales equivalentes"
+        (formatExpenseWorkHoursTooltip: muestra cuántas horas de trabajo cuesta
+        un gasto según tu valor/hora real).
+      * Provisiones Anuales y Aguinaldo / SAC (worker-tools.js).
+      * Gráfico Salario vs Inflación acumulada.
+  - Reglas de Clasificación de Ingresos (income-rules.js):
+      * Configura qué categorías/conceptos cuentan como ingreso fijo, variable,
+        reintegro/reembolso (no infla ingresos ni gastos) o sujetos a Diezmo.
+  - Cierre del Mes (openMonthlyClosingModal):
+      * Asistente de cierre mensual que resume ingresos, gastos, ahorro neto,
+        pendientes y permite cerrar/archivar el período ordenadamente.
+  - Resumen copiable al portapapeles nativo en 1 clic ("Copiar resumen").
+
+5.2. Sub-vista 2: Movimientos y Cuentas (movements — treasury.js,
+     daily-cashflow.js, quick-sheet.js, daily-tools.js)
+  - Gestión completa de Sub-cuentas / Billeteras (efectivo, banco, billeteras
+    virtuales, cajas en USD, tarjetas, etc.) con saldo calculado y edición.
+  - Libro Mayor completo (Ledger):
+      * Alta, edición, eliminación individual y borrado por lote (batch delete)
+        con restauración (treasury.restore_tx).
+      * Tipos: Ingreso, Gasto, Transferencia entre cuentas.
+      * Soporte multimoneda por movimiento: registro en USD con cotización
+        capturada (fx_usd_cents y fx_rate).
+      * Filtros combinables por cuenta, categoría, tipo, texto, rango de fechas
+        y mes.
+  - Planilla Rápida Mensual (quick-sheet.js):
+      * Vista tabular tipo hoja de cálculo para carga ágil de múltiples
+        movimientos y banner de fórmula mensual.
+  - Actividad Diaria Variable (daily-cashflow.js):
+      * Desglose día por día de los gastos variables del mes.
+  - Gastos Compartidos / Vaquita (shared_debt en daily-tools.js):
+      * Registro de gastos divididos con contactos (Me debe / Debo), marcado
+        como saldado/pendiente (settle / unsettle) y vínculo directo con la
+        ficha del contacto.
+  - Contactos Frecuentes integrados:
+      * Acceso directo a contactos Amistosos ("Ver ficha", "Enviar dinero") y
+        Comerciales ("Registrar gasto"), con copia segura de alias/CBU.
+  - Exportación profesional offline:
+      * Exportación CSV segura (diálogo nativo, sanitizada contra CSV Injection).
+      * Exportación a libro Excel nativo (.xlsx) con múltiples hojas mediante
+        core/xlsx_export.py (openpyxl).
+
+5.3. Sub-vista 3: Pagos y Deudas (obligations — obligations-hub.js,
+     loans-breakdown.js, calendar-math.js, radar.js)
+  - Gastos fijos, suscripciones y obligaciones recurrentes:
+      * Programación flexible: día fijo del mes, días hábiles, ajuste automático
+        por feriados de Argentina (core/calendar_math.py + ui calendar-math.js),
+        monto en moneda local o anclado a USD.
+      * Marcar pagado/pendiente del mes, "Omitir solo este mes" (skip_once),
+        sincronización automática de recurrencias (recurring_sync).
+  - Radar Unificado de Vencimientos a 30 días (radar.js):
+      * Widget colapsable y modal dedicado que consolida próximos vencimientos
+        de obligaciones, cuotas, eventos de calendario y recordatorios ordenados
+        por días restantes con badges de urgencia.
+  - Préstamos, Cuotas y Planes UVA (loans-breakdown.js):
+      * Calculadora y seguimiento de préstamos con sistema francés en UVA
+        (computeFrenchUvaInstallment), desglose de capital/interés, cuotas
+        restantes, planes de ahorro automotor y gráficos de evolución de deuda.
+  - Inversiones y Portafolio (obligations-hub.js):
+      * Registro de activos de inversión (plazo fijo, CEDEARs, bonos, fondos,
+        dólares, cripto, etc.), valuación actualizada y gráficos de distribución
+        y rendimiento.
+
+5.4. Sub-vista 4: Despensa y Stock (stock — ui/js/modules/finances/stock.js)
+  Inventario físico y valuación de bienes dividido en 4 sub-categorías claras:
+    1. Consumibles (alimentos, limpieza, insumos del hogar con % restante y
+       alerta de reposición).
+    2. Colección y Ocio (juegos físicos, libros, figuras, coleccionables;
+       permite importar/vincular obras desde Entretenimiento).
+    3. Bienes Durables (electrónica, electrodomésticos, muebles, herramientas,
+       vehículos).
+    4. Ropa y Calzado (kind: "clothing"):
+         - Campos dedicados: Prenda/Nombre, Tipo (Remera/Camisa, Pantalón/Short,
+           Abrigo/Campera, Calzado, Traje/Formal, Accesorios — editable), Talle,
+           Temporada (Verano, Invierno, Media estación, Todo el año), Estado
+           (Nuevo, Uso habitual, Gastado, Para donar/vender), Precio pagado,
+           Modo de valuación (Ajustado por IPC, Anclado a USD, Valor manual) y
+           acción "Dar de baja" (Vendido, Donado, Descartado).
+  Capacidades transversales de Despensa y Stock:
+    - Vista conmutable: Tarjetas | Lista compacta.
+    - KPIs dinámicos y gráficos ECharts ocultables filtrados por sub-categoría.
+    - Control rápido de cantidad (+/-), botón "Por reponer" con recarga al 100%
+      o "Abrir envase cerrado de repuesto" (open_spare).
+    - Cálculo de valor remanente, costo mensual de propiedad y valuación
+      ajustada por IPC acumulado o tipo de cambio USD activo.
+    - Registro de mantenimientos (ej. service, reparaciones) con cálculo de
+      gasto de mantenimiento en los últimos 12 meses.
+    - Creación directa de "Meta de reemplazo" financiera desde un bien durable.
+    - Adjuntos locales (tickets, facturas, pólizas de garantía) mediante selector
+      nativo (pick_stock_attachment / open_stock_attachment).
+    - Categorías personalizadas editables.
+
+5.5. Sub-vista 5: Diezmo (church — activable/desactivable desde Ajustes)
+  - Seguimiento dedicado para usuarios que activan `requiresReligious`.
+  - Cálculo automático de reserva de diezmo según las reglas de ingresos
+    configuradas (income-rules.js).
+  - Gestión de reservas pendientes, entregas realizadas y ofrendas adicionales
+    (treasury.tithe_reserve.save / deliver / delete).
+
+5.6. Sub-vista 6: Presupuesto (budget — treasury.js, inflation-charts.js)
+  - Definición de límites mensuales por categoría de gasto.
+  - Barras de progreso en vivo con alertas al acercarse o superar el tope.
+  - Metas de ahorro con progreso acumulado.
+  - Comparativa Presupuesto vs Inflación (buildBudgetVsInflationCard).
+
+5.7. Sub-vista 7: Inflación y Dólar (inflation — dollar-hub.js,
+     inflation-charts.js)
+  - Hub de Dólar en vivo (a pedido del usuario vía Python): cotizaciones
+    Oficial, Blue, MEP, CCL y tarjetas, con brecha cambiaria y actualización
+    asíncrona no bloqueante (fetch_market_data_async / treasury.fetch_dollars_full).
+  - Cotización UVA en vivo (treasury.fetch_uva) conectada a los préstamos UVA.
+  - Seguimiento de IPC mensual y acumulado, evolución sectorial de gastos
+    (buildSectorEvolutionChartCard) y poder adquisitivo (Salario vs Inflación).
+
+5.8. Sub-vista 8 (solo en Modo RPG): Recompensas (shop)
+  - Tienda personal de autorrecompensas configurables donde el usuario canjea
+    puntos/oro ganados por cumplir tareas, hábitos y objetivos.
+
+================================================================================
+6. MÓDULO 2 — DESARROLLO PERSONAL (6 PILARES + ESTUDIANTE + CV STUDIO)
+================================================================================
+Implementado en ui/js/modules/command.js, missions.js, growth-timeline.js,
+contacts.js y growth/cv-builder.js (con exportación nativa en core/cv_export.py).
+Sus 6 lunas en el Hub Solar 3D son:
+
+6.1. Hoy & Enfoque (command / today)
+  - Gestión de tareas diarias y semanales (crear con Ctrl+N o Ctrl+K, editar,
+    completar, eliminar, prioridad, área de vida, fecha, subtareas/notas).
+  - Matriz de Eisenhower (Urgente/Importante en 4 cuadrantes) para priorización.
+  - Temporizador de Enfoque / Pomodoro integrado (25 min, 50 min, 15 min o
+    sesión libre) vinculado directamente a una tarea: al completar la sesión
+    acumula minutos reales de enfoque en la tarea (task.add_focus_minutes).
+  - Balance por Área (gráfico radar interactivo).
+  - Agenda de Hoy con sugerencias financieras accionables (ej. vencimientos
+    cercanos del Radar).
+  - Gestión de Sprints semanales/periódicos (sprint.action) y medidor de energía
+    (en modo RPG).
+  - Espacio Estudiante / Prácticas (student_workspace — conmutable General vs
+    Estudiante):
+      * Prácticas Profesionales: meta de horas (ej. 200h), fecha límite,
+        institución, rol, tutor por defecto, registro detallado de jornadas
+        (logs) y diario semanal (weekly_journal).
+      * Horas Extracurriculares por categoría con topes (Investigación,
+        Voluntariado/Extensión, Talleres y Congresos, Deportes/Cultura).
+      * Horario Semanal estructurado (weekly_schedule).
+      * Directorio académico/profesional (docentes, tutores, contactos clave).
+
+6.2. Mapa de Objetivos (missions — ui/js/modules/missions.js)
+  - Lienzo visual interactivo tipo árbol de campañas / ramas / hitos con
+    arrastre de nodos (pan, zoom, movimiento con persistencia mission.move_nodes)
+    y fondo personalizable.
+  - Cada nodo/objetivo admite descripción, estado, checklist interno,
+    investigación/notas (mission.investigate), dependencias entre nodos
+    (`requires`, con protección backend anti-ciclos en core/security.py) y
+    marcado completado/pendiente.
+
+6.3. Calendario y Timeline Visual (calendar — ui/js/modules/growth-timeline.js)
+  - Vista Timeline visual interactiva y arrastrable por bloques horarios.
+  - Vista Calendario mensual con feriados de Argentina integrados.
+  - Creación y edición directa de eventos y tareas sobre cualquier día,
+    cruzado con vencimientos del Radar financiero.
+
+6.4. Hábitos & Gráficos (habits — ui/js/modules/command.js)
+  - Seguimiento de hábitos diarios y recurrentes.
+  - Sistema de rachas activas y "Escudos de racha" para proteger constancia.
+  - Matriz semanal visual de 7 días (check rápido día a día).
+  - Gráficos interactivos de constancia por área y por categoría.
+
+6.5. Contactos (growth-contacts — ui/js/modules/contacts.js)
+  - Base unificada de contactos compartida con Finanzas y Juegos de Mesa.
+  - Separación clara entre Contactos Amistosos (familia, amigos, conocidos) y
+    Contactos Comerciales (comercios, proveedores, servicios).
+  - Ficha cruzada de cada contacto (contacts.profile): datos (teléfono, email,
+    alias/CBU copiable con limpieza automática de portapapeles, notas), saldo
+    de gastos compartidos (Me debe / Debo), ítems prestados e historial de
+    partidas de juegos de mesa.
+  - Herramienta de migración masiva (contacts.bulk_migrate) y fusión de
+    duplicados desde la auditoría de datos.
+
+6.6. Constructor de CV / Currículum (growth-cv — ui/js/modules/growth/cv-builder.js
+     + ui/cv-document.css + core/cv_export.py)
+  Arquitectura "1 Banco Maestro -> N Versiones":
+  - Banco Maestro reutilizable (master_profile):
+      * Datos personales: nombre completo, titular profesional (headline), email,
+        teléfono, ubicación, enlaces (LinkedIn, Portfolio, GitHub, etc.), foto
+        opcional (en base64, recortada/optimizada) y resumen profesional.
+      * Listas reutilizables con ID único: Experiencia laboral, Educación,
+        Proyectos, Certificaciones, Habilidades (agrupables por categoría, ej.
+        Técnicas / Profesionales) e Idiomas.
+      * Reordenamiento flexible de ítems mediante Drag & Drop, botones ↑/↓ y
+        ordenamiento automático cronológico por fecha.
+  - Múltiples Versiones de CV (versions):
+      * Crea distintas versiones orientadas a puestos diferentes (ej. "Auxiliar
+        Contable", "Desarrollador Backend") eligiendo con checkboxes exactamente
+        qué ítems del banco maestro se incluyen en cada versión, sin duplicar ni
+        reescribir el historial.
+      * Omite automáticamente entradas vacías para no ensuciar el documento.
+  - 3 Plantillas A4 profesionales:
+      1. Editorial Moderno: barra negra vertical superior izquierda, cabecera
+         con contacto alineado a la derecha con separadores finos, foto limpia,
+         resumen con acento vertical y grilla asimétrica de 2 columnas.
+      2. ATS Harvard: formato clásico monocromático de 1 columna optimizado para
+         filtros automáticos de RRHH (ATS).
+      3. Ejecutivo 2 Columnas: diseño corporativo balanceado con columna lateral
+         de perfil/skills/educación.
+  - Vista Previa WYSIWYG aislada y fiel al 100%:
+      * Renderizada dentro de un <iframe sandbox="allow-same-origin" srcdoc="...">
+        que usa la hoja dedicada ui/cv-document.css para aislar por completo el
+        documento del tema oscuro/claro de Apex.
+  - Checklist ATS local (6 puntos):
+      * Evalúa localmente buenas prácticas ATS (datos de contacto, longitud de
+        resumen, verbos de acción/métricas, densidad de habilidades, fechas
+        consistentes y extensión recomendada).
+  - Exportación 100% offline:
+      * PDF vectorial A4 idéntico a la vista previa (core/cv_export.py vía
+        QWebEnginePage.printToPdf / Qt print engine) con nombre sugerido.
+      * Word editable (.docx) nativo (python-docx) preservando jerarquía y
+        secciones limpias.
+
+================================================================================
+7. MÓDULO 3 — ENTRETENIMIENTO (CATÁLOGO + IMPORTADORES + JUEGOS + RULETA)
+================================================================================
+Implementado en ui/js/modules/atlas.js, boardgames.js, media-roulette.js y
+core/importers/media_importers.py. Cuenta con 5 sub-vistas:
+
+7.1. Catálogo General (entertainment-media)
+  - Biblioteca visual a ancho completo para Películas, Series, Anime, Libros /
+    Manga, Videojuegos y tipos personalizados (custom_kinds).
+  - Categorías 100% editables por "Tipo de Seguimiento" (episodios, capítulos,
+    páginas, horas jugadas, películas, etc.).
+  - Rendimiento para bibliotecas grandes (probado con 250+ obras):
+      * Paginación fluida de 24 ítems por página.
+      * Buscador con debounce que preserva el foco del cursor al escribir (no
+        destruye el input al re-renderizar resultados).
+      * Pósters locales comprimidos en %APPDATA%\Apex\posters\ servidos
+        instantáneamente sin internet.
+  - Franja colapsable de filtros unificados: por categoría, estado (En curso,
+    Para ver, Completada, En pausa, Abandonada), plataforma, género, solo
+    favoritas/estrellas ★ (nota >= 9.1), y ordenamiento múltiple.
+  - Estadísticas dinámicas con ECharts desplegables (distribución por estado,
+    categoría, puntuaciones y horas/episodios), filtradas según la vista actual.
+  - Importador Multimedia y Reparadores (core/importers/media_importers.py):
+      * Formatos offline soportados:
+          - MyAnimeList (.xml y .xml.gz)
+          - AniList (.json)
+          - Letterboxd (.csv)
+          - Goodreads (.csv)
+          - BoardGameGeek / BGG (.csv)
+      * Importación directa a pedido por nombre de usuario público de AniList
+        (fetch_anilist_public_lists, ejecutada desde Python).
+      * Flujo seguro con vista previa antes de aplicar (entertainment.import.preview
+        -> entertainment.import.apply), detección de duplicados y sanitización
+        total de textos.
+      * Descarga y compresión automática de pósters en caché local.
+      * Reparación en 1 clic de metadatos/portadas faltantes en obras ya
+        existentes: modo local (repair_local) y enriquecimiento con AniList
+        (repair_anilist).
+
+7.2. Para ver y En curso (entertainment-watching)
+  - Vista enfocada de consumo activo con separación clara entre:
+      * "En curso" (con botones rápidos +1 episodio/capítulo/progreso).
+      * Tira "Para ver" (Watchlist) con botón rápido "▶ Empezar".
+
+7.3. Vistas y favoritas (entertainment-favorites)
+  - Historial curado de obras completadas con filtro estricto de favoritas
+    (marcadas como ★ Favorita o con calificación >= 9.1/10) y reseñas personales.
+
+7.4. Juegos de Mesa (entertainment-boardgames — ui/js/modules/boardgames.js)
+  Espacio exclusivo con 3 sub-pestañas persistentes en sesión:
+    1. Colección:
+         - Fichas de juegos propios: nombre, jugadores mín./máx., duración,
+           complejidad, mecánica, expansiones, reglas de la casa (house_rules),
+           si está prestado a alguien (lent_to) y portada.
+         - Buscador por nombre, mecánica, expansión, préstamo o reglas.
+         - Botón para enviar los juegos compatibles con N jugadores directo a la
+           Ruleta.
+    2. Partidas y Ranking:
+         - Modal ágil "+ Partida" (5 segundos): elegir juego de la colección (o
+           escribir juego rápido como Truco, Generala, UNO), fecha, jugadores
+           (vinculados estrictamente a Contactos Amistosos + Invitados), marcar
+           ganador y puntajes opcionales.
+         - Historial de partidas jugadas + Ranking de victorias y rachas por
+           jugador.
+    3. Anotador Integrado (3 modos en 1 clic, accesibles también desde Ctrl+K):
+         - Anotador de Puntos genérico por rondas (multi-jugador).
+         - Anotador de Truco argentino con fósforos vectoriales SVG (15 o 30
+           puntos, división Malas / Buenas).
+         - Anotador de Generala (grilla clásica completa de 11 categorías,
+           2 a 6 jugadores, cálculo automático de armada/servida, Generala y
+           Doble Generala).
+         - Permite guardar el resultado del anotador directamente como partida
+           registrada.
+
+7.5. Ruleta (entertainment-roulette — ui/js/modules/media-roulette.js)
+  - Ruleta con física real (inercia, fricción, flecha indicadora) 100% offline.
+  - Modo Muestra Justa inteligente para catálogos grandes:
+      * Mantiene siempre un tope visual de hasta 16 porciones legibles aunque el
+        pool tenga 250+ obras, garantizando sorteo matemático uniforme 1/N sobre
+        todo el pool filtrado.
+  - Fuentes posibles: Catálogo general (con filtros de categoría, estado o
+    estrellas), Juegos de mesa compatibles por cantidad de jugadores, o Listas
+    personalizadas creadas por el usuario (roulette_lists).
+  - Historial de sorteos (roulette_history) y opción de modo sorteo sin
+    repetición.
+
+================================================================================
+8. MÓDULO 4 — WIKI / CÓDICE (ENCICLOPEDIA, GRAFO Y LÍNEA DE TIEMPO)
+================================================================================
+Implementado en ui/js/modules/codex.js y ui/js/components/graph.js.
+Cuenta con 3 sub-vistas:
+
+8.1. Enciclopedia (codex)
+  - Soporte multi-códice: puedes crear, renombrar, cambiar y eliminar múltiples
+    códices independientes (ej. uno para estudios, otro para worldbuilding, otro
+    para base técnica personal).
+  - Presets de esquema predefinidos y personalización total de Categorías y
+    Campos personalizados (custom_fields) por códice.
+  - Editor de fichas estructuradas con soporte para enlaces wiki internos
+    [[Nombre de Ficha]] clicables (y creación rápida si el destino no existe).
+  - Duplicado rápido de fichas (codex.entity.duplicate), búsqueda instantánea,
+    filtrado por categoría/etiquetas y borrado seguro.
+
+8.2. Grafo Relacional (codex-graph)
+  - Visualización interactiva de nodos (fichas) y aristas (enlaces [[ ]] y
+    relaciones) con arrastre libre, zoom, resaltado de conexiones y persistencia
+    de posiciones (node_positions).
+
+8.3. Línea de Tiempo (codex-timeline)
+  - Organización cronológica de fichas y sucesos agrupados por Eras definibles
+    por el usuario (eras), ideal para historia, lore narrativo o cronologías de
+    proyectos.
+
+================================================================================
+9. MÓDULO 5 — STRATA STUDIO (SUB-APP NATIVA EMBEBIDA PARA ESCRITURA POR CAPAS)
+================================================================================
+Ubicada en apps/strata/ y montada nativamente en Apex mediante apps/strata/embed.py.
+Es un estudio editorial completo para novelas, guiones, ensayos e investigación
+con formato propio `.strata` (asociación de extensión soportada en Windows).
+
+Capacidades principales:
+  - Conmutación instantánea Ctrl+Tab (o Alt+`): alterna entre Apex y Strata sin
+    recargar ni perder posición del cursor ni texto sin guardar.
+  - Sincronización automática en vivo de Tema (los 23 temas), Idioma (ES/EN),
+    estilo de iconos y preferencias editoriales desde Apex.
+  - Seguridad local estricta: servidor loopback dedicado (_StrataLoopbackInterceptor
+    y _StrataLockedPage), sanitización HTML de manuscritos y protección opcional
+    por contraseña de proyectos .strata.
+  - Escritura por Capas y Paginación Real (strata_pagination.js, editorial.js):
+      * Documento estructurado en múltiples capas paralelas (texto base, notas
+        editoriales, versiones/alternativas, comentarios).
+      * Plantillas de arranque (templates.py): hoja estándar, novela,
+        investigación académica y guión.
+      * Paginación visual tipo hoja física con zoom (Ctrl+=/Ctrl+-/Ctrl+0),
+        saltos manuales (Ctrl+Enter), modo Lectura Limpia, vista dividida
+        (split view) y Modo Enfoque (F11).
+      * Anotaciones editoriales limpiables al exportar (clean_export.py).
+  - Herramientas de Planificación, Investigación y Lore interno:
+      * Planificación y líneas narrativas (planning.js / planning2.js):
+        snapshots comparables de manuscrito, grafo/líneas de trama y cronología
+        por año/eventos.
+      * Lienzo libre / Canvas de corcho (canvas.js): notas, imágenes y cordeles
+        de conexión.
+      * Investigación y Bibliografía (research.js / research2.js): citas,
+        biblioteca de fuentes, importación/exportación BibTeX y tabla de
+        contenidos (TOC) automática.
+      * Wiki vinculada interna (wiki2.js): fichas, relaciones y extractos
+        conectados al manuscrito.
+      * Auditor de manuscrito (auditor.js) y Buscador/Reemplazo global
+        (search11.js).
+      * Papelera recuperable por capas/elementos (v11.js) y generador de nombres.
+  - Metas de Escritura y Productividad (goals.js, home125.js, social11.js, v12.js):
+      * Conteo de palabras válidas, metas diarias/semanales, rachas, sprints de
+        escritura con temporizador, capturador rápido de ideas y duelos/retos.
+  - Corrector Ortográfico Offline (apps/strata/core/spellcheck.py):
+      * Motor local en Python con índices propios y diccionarios sin conexión.
+  - Importación y Exportación profesional:
+      * Importador avanzado de Microsoft Word (.docx) (word_importer.py) con
+        estilos, listas, imágenes y estructura.
+      * Exportación limpia a Word (.docx) (docx_export.py), PDF (Ctrl+P),
+        HTML editorial, Markdown y texto plano (exporter.py).
+  - Compartición y Nube de Strata (cloud.py, cloud_share.py):
+      * Copias de solo lectura compartibles mediante enlace/código UUIDv4,
+        revocables en cualquier momento, y colaboración con amigos conectados.
+
+================================================================================
+10. SISTEMA TRANSVERSAL DE CONTACTOS Y RADAR UNIFICADO DE 30 DÍAS
+================================================================================
+  - Contactos transversales: una sola fuente de verdad que alimenta:
+      * Finanzas -> Movimientos (transferencias/gastos frecuentes) y Vaquita
+        (gastos compartidos).
+      * Desarrollo Personal -> Contactos (directorio completo y fichas).
+      * Entretenimiento -> Juegos de mesa (jugadores de partidas, préstamos de
+        juegos y rankings).
+  - Radar Unificado de 30 días (ui/js/modules/radar.js):
+      * Agrega vencimientos de Pagos y Deudas, cuotas recurrentes, hitos y
+        eventos de calendario dentro de los próximos 30 días.
+      * Accesible como píldora en barra/vistas, widget colapsable en Finanzas y
+        sugerencias accionables en Desarrollo -> Hoy.
+
+================================================================================
+11. AJUSTES Y PREFERENCIAS (LOS 5 BLOQUES COMPLETOS)
+================================================================================
+Implementado en ui/js/modules/settings.js y settings-strata.js, organizado en 5
+secciones claras:
+
+  1. Perfil y General (general):
+     - Perfil del operador (nombre, avatar local recortado).
+     - Idioma Global (Español / Inglés, sincronizado al instante con Strata).
+     - Configuración Regional (moneda principal, país/feriados, inicio de
+       semana Lunes/Domingo).
+     - Modo de experiencia (Profesional vs RPG) y pantalla de inicio deseada
+       (Último módulo, Hoy, Mapa de Objetivos, Finanzas).
+     - Panel de Seguridad Local: PIN de acceso, bloqueo automático por
+       inactividad, clave de recuperación .txt y registro de auditoría.
+     - Panel de Windows, Segundo Plano y Widget de Escritorio:
+         * Toggle: Iniciar Apex automáticamente al encender Windows.
+         * Selector de modo de arranque: Abrir ventana visible | Minimizado en
+           segundo plano (bandeja).
+         * Toggle: Al pulsar ✕, mantener Apex en segundo plano en la bandeja del
+           sistema (en vez de cerrar el proceso).
+         * Toggle: Activar Widget flotante de Finanzas en el Escritorio.
+         * Toggle: Fijar Widget siempre visible encima de otras ventanas.
+         * Botón: "Mostrar / traer al frente" el Widget y botón "Salir
+           completamente de Apex".
+     - Relanzar Onboarding inicial o Tutorial guiado.
+
+  2. Apariencia (appearance):
+     - Estudio Visual de los 23 Temas con tarjetas ilustradas y filtros
+       (Color / Oscuros / Claros).
+     - Toggle de Modo Privacidad (oculta montos sensibles).
+     - Estilo de iconos (Vívidos / Translúcidos), Layout (Bento Superior /
+       Sidebar Clásica), Densidad (Compacto / Equilibrado / Amplio) y Esquinas
+       (Nítidas / Estándar / Suaves).
+     - Nivel y velocidad de animaciones.
+
+  3. Módulos (modules_data):
+     - Activar/ocultar módulos visibles en el Hub (Finanzas, Desarrollo,
+       Entretenimiento, Wiki / Códice) y opciones específicas (ej. activar o
+       desactivar pestaña Diezmo en Finanzas).
+     - Panel completo de Preferencias de Strata Studio (tipografía, tamaño,
+       interlineado, idioma, corrector ortográfico, tema y copias de Strata).
+     - Portabilidad y Respaldos:
+         * Exportar/importar respaldo JSON completo.
+         * Bóveda cifrada E2EE (.apexvault): exportar con contraseña/clave y
+           restaurar con verificación íntegra.
+         * Carpeta Espejo Externa automática (por defecto Documents\Apex_Respaldos,
+           personalizable con selector de carpeta y sincronización en 1 clic).
+         * Gestor de Backups manuales y Backups Diarios automáticos (crear,
+           listar, restaurar con punto pre_restore, eliminar individual/lote,
+           podar antiguos).
+         * Auditoría de Datos y Salud: escaneo de duplicados (contactos/ítems),
+           fusión segura de contactos duplicados y limpieza de archivos/medios
+           huérfanos (data.audit.scan / merge_contacts / cleanup_orphans).
+
+  4. Cuenta y Nube (account):
+     - Estado de cuenta opcional (Supabase Auth): registro, inicio de sesión,
+       verificación OTP, recuperación de contraseña, cierre de sesión con
+       limpieza de credenciales locales de Windows.
+     - Adopción o descarte guiado de progreso local al iniciar sesión por
+       primera vez.
+     - Sincronización Unificada E2EE: Push, Pull y Auto-sync (incluye Finanzas,
+       Desarrollo, CV Studio, Entretenimiento, Wiki y configuraciones).
+     - Snapshot móvil ligero (cloud.mobile.snapshot).
+     - Sistema de Amigos: enviar/aceptar/eliminar solicitudes, ver snapshot
+       compartido y compartir obras de Strata Studio.
+
+  5. Rendimiento (system_perf):
+     - Perfil de renderizado GPU/OpenGL en Windows (Estándar Estable, Software,
+       Hardware acelerado) con reinicio asistido.
+     - Estadísticas y limpieza de caché del WebView (get_cache_stats /
+       clear_app_cache).
+     - Alternar HUD de FPS (Ctrl+Shift+F).
+     - Buscador interactivo completo de Atajos de Teclado (Apex y Strata Studio).
+     - Botón para abrir carpeta de datos local (%APPDATA%\Apex) y lanzador del
+       instalador/reparador.
+
+================================================================================
+12. SEGURIDAD, PRIVACIDAD, BÓVEDA E2EE (.apexvault), BACKUPS Y NUBE OPCIONAL
+================================================================================
+Implementado en core/security.py, core/storage.py, core/cloud_auth.py y
+ui/js/modules/security-ui.js:
+
+  - Bloqueo por PIN y Auto-lock:
+      * Cifrado con clave maestra protegida mediante PBKDF2 + AES-256-GCM.
+      * Pantalla overlay de bloqueo inmediato (security.pin.lock) o automático
+        tras N minutos de inactividad (security.autolock.set).
+      * Clave de recuperación de emergencia (Recovery Key) mostrada una sola vez
+        al activar el PIN, con exportación a archivo .txt de respaldo
+        (security.recovery.export_txt) para recuperar acceso si se olvida el PIN.
+      * Registro de auditoría de seguridad (security.audit.list): guarda fecha y
+        tipo de eventos (habilitación de PIN, desbloqueos, fallos, exportaciones
+        de bóveda, restauraciones).
+  - Bóveda Cifrada Portátil (.apexvault):
+      * Empaqueta todos los datos del usuario en un archivo ZIP validado anti
+        Zip-Slip y cifrado de extremo a extremo con sobre AES-GCM
+        (pack_apexvault_bytes / unpack_apexvault_bytes).
+      * Ideal para guardar en pendrive, Google Drive o disco externo sin exponer
+        información financiera o personal en texto plano.
+  - Carpeta Espejo Externa (Anti-desinstalación):
+      * Sincroniza copias de seguridad hacia una ruta externa a %APPDATA% (ej.
+        Documentos\Apex_Respaldos) para que los datos sobrevivan incluso a una
+        desinstalación o formateo parcial del perfil de programa.
+  - Modo Privacidad Instantáneo (Ctrl+Shift+P):
+      * Oculta/ofusca cifras monetarias tanto en la ventana principal como en el
+        Widget Flotante de Finanzas del Escritorio.
+  - Nube Unificada Opcional (Supabase):
+      * 100% opt-in. Credenciales almacenadas de forma segura en Windows
+        Credential Manager (apps/strata/core/secrets.py / WinCred).
+      * Sincroniza un snapshot unificado cifrado E2EE entre dispositivos.
+
+================================================================================
+13. INTEGRACIÓN CON WINDOWS, WIDGET DE ESCRITORIO, INSTALADOR Y SCRIPTS CLI
+================================================================================
+13.1. Integración Nativa con Windows (core/win_integration.py y main.py)
+  - Inicio automático con Windows: escribe/elimina la clave estándar de usuario
+    HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Apex (sin requerir
+    permisos de administrador). Soporta arranque normal o con bandera
+    `--minimized` directo a la bandeja.
+  - Segundo plano en Bandeja del Sistema (QSystemTrayIcon):
+      * Al cerrar la ventana principal con ✕ (si la opción está activa,
+        activada por defecto), la app oculta la ventana y sigue viva en la
+        bandeja del sistema.
+      * Menú contextual en la bandeja: Abrir Apex, Mostrar/Ocultar Widget de
+        Finanzas, Salir completamente.
+      * Doble clic en el icono de la bandeja restaura y enfoca la ventana.
+
+13.2. Widget Flotante Nativo de Finanzas en el Escritorio (core/finance_widget.py)
+  - Ventana independiente PySide6 (`Qt.Tool | Qt.FramelessWindowHint`) que vive
+    en el escritorio Windows aunque la ventana principal de Apex esté cerrada en
+    la bandeja.
+  - Muestra en tiempo real (sincronizado automáticamente tras cada movimiento):
+      * Saldo líquido total disponible.
+      * Ingresos del mes, Gastos del mes y Resultado neto mensual.
+      * Próximo vencimiento pendiente (título, fecha y monto).
+  - Controles propios en el widget:
+      * Arrastrable libremente con memoria de posición (persistida en
+        config.json -> desktop_prefs, con clamp seguro a monitores activos).
+      * Botón Pin (fijar siempre encima de otras ventanas vs escritorio normal).
+      * Botón Ocultar/Cerrar widget.
+      * Botón "Abrir Finanzas" (restaura Apex y navega directo a Finanzas).
+      * Respeta automáticamente el Modo Privacidad (oculta montos si está activo).
+
+13.3. Instalador Moderno Standalone C# WinForms (installer/build_installer.py)
+  - Compila dist/AEGIS_Setup.exe (instalador WinForms C# standalone sin
+    dependencias externas, estética Apex vNext con ventana sin bordes, esquinas
+    redondeadas Windows 11 DWMWA_WINDOW_CORNER_PREFERENCE y resplandor radial).
+  - Instala en `%LOCALAPPDATA%\Programs\Apex`.
+  - Presenta tarjetas visuales con 4 iconos PNG embebidos para selección modular:
+    Finanzas, Desarrollo Personal, Entretenimiento + Wiki y Strata Studio.
+  - Crea accesos directos en Escritorio, Menú Inicio y Desinstalador limpio
+    (respetando los datos del usuario y respaldos espejo).
+  - Compilación de ejecutables vía build_windows.py y launcher_build.py
+    (genera AEGIS_Terminal.exe + runtime empaquetado).
+
+13.4. Banderas de Línea de Comandos (main.py) y Utilidades (scripts/)
+  - `python main.py [archivo.strata]`: abre directamente un manuscrito .strata.
+  - `python main.py --minimized`: arranca oculto en la bandeja del sistema.
+  - `python main.py --fresh-test` (o doble clic en `probar_usuario_nuevo.bat`):
+    inicia Apex en un directorio temporal aislado y limpio para probar la
+    experiencia de usuario nuevo (Onboarding + Tutoriales) sin tocar los datos
+    reales del usuario.
+  - `python main.py --smoke-test-ms <ms>`: arranque de verificación automatizada
+    y cierre limpio tras N milisegundos.
+  - `scripts/snapshot_code.py`: crea snapshot liviano (< 4 MB) solo de código
+    fuente antes de cambios grandes.
+  - `scripts/clean_workspace.py`: limpia artefactos temporales de compilación y
+    cachés pesados del disco.
+
+================================================================================
+14. MOTOR DE TUTORIALES INTERACTIVOS (DRIVER.JS) Y ATAJOS DE TECLADO
+================================================================================
+14.1. Tutoriales interactivos (ui/js/modules/tour.js y tutorial.js)
+  Motor basado en Driver.js con espera inteligente de elementos estables
+  (`waitForStableTarget`), bloqueo anti-parpadeo durante pasos activos y
+  recorridos dedicados por módulo (67 pasos en total):
+  - Hub Solar 3D (navega automáticamente al Hub cerrando Ajustes si estaban
+    abiertos): cámara libre, emblemas 3D, pulso diario, dock, Ctrl+K, menú
+    rápido de temas, Bento/Clásica + Privacidad, Ajustes y cierre limpio.
+  - Finanzas: barra de 7 secciones, KPIs, BI Burn-Rate, Gastos fijos, filtros
+    del libro, Movimientos, Radar 30 días, Despensa/Stock reposición, Diezmo,
+    Presupuesto y Modo Privacidad.
+  - Desarrollo Personal: 4 pilares + Hoy & Enfoque + Pomodoro + Agenda,
+    Calendario/Timeline, Hábitos + Matriz 7 días, Mapa de Objetivos y captura.
+  - Entretenimiento: Catálogo, Importadores, Filtros colapsables, Categorías
+    editables, Estadísticas, En curso/Para ver, Favoritas, Juegos de mesa y
+    Ruleta offline.
+  - Wiki / Códice: Enciclopedia [[ ]], Grafo, Línea de Tiempo y Ctrl+K.
+  - Strata Studio: capas .strata, Ctrl+Tab, temas sincronizados, compartir
+    UUIDv4, soberanía local y regreso al Hub.
+  - Ajustes: barra de 5 bloques, General/Seguridad, Apariencia, Rendimiento y
+    regreso al módulo previo.
+
+14.2. Lista completa de Atajos de Teclado
+  En Apex:
+    - Ctrl + Tab / Ctrl + Shift + Tab / Alt + ` : Alternar al instante Apex <-> Strata
+    - Ctrl + K               : Paleta global de comandos, búsqueda y captura rápida
+    - Ctrl + 0               : Volver al Hub Solar 3D principal
+    - Ctrl + 1 .. 6          : Salto directo a módulos (1: Desarrollo, 2: Objetivos,
+                               3: Finanzas, 4: Recompensas RPG, 5: Wiki/Códice,
+                               6: Ajustes)
+    - Ctrl + 8               : Catálogo General de Entretenimiento
+    - Alt + ← / Alt + →      : Historial de navegación atrás / adelante
+    - F11                    : Pantalla completa fija
+    - Ctrl + N               : Nueva tarea diaria
+    - Ctrl + B               : Mostrar / ocultar barra lateral (en vista Clásica)
+    - Ctrl + S               : Guardar y crear copia de seguridad local inmediata
+    - Ctrl + Z / Ctrl + Y    : Deshacer / Rehacer (también Ctrl+Shift+Z)
+    - Ctrl + Shift + P       : Activar / desactivar Modo Privacidad (oculta montos)
+    - Ctrl + Shift + F       : Mostrar / ocultar HUD de rendimiento (FPS)
+    - Escape                 : Cerrar modal, popover de temas, ayuda (?) o menú
+
+  En Strata Studio:
+    - Ctrl + Tab / Alt + `   : Volver a Apex sin perder texto ni posición
+    - Ctrl + S / Ctrl+Shift+S: Guardar / Guardar como (.strata)
+    - Ctrl + O / Ctrl + N    : Abrir / Nuevo documento .strata
+    - Ctrl + P               : Exportar a PDF editorial
+    - Ctrl + 1 .. 4          : Paneles laterales (1: Wiki vinculada, 2: Capas,
+                               3: Recortes, 4: Cinta superior)
+    - Ctrl + = / - / 0       : Zoom de hoja (100% con Ctrl+0)
+    - F11 / Ctrl + ,         : Modo Enfoque sin distracciones / Preferencias Strata
+    - Ctrl + B / N           : Negrita
+    - Ctrl + I / K           : Cursiva
+    - Ctrl + U               : Subrayado
+    - Ctrl + Z / Y           : Deshacer / Rehacer
+    - Ctrl + L / E / R / J   : Alineación (Izquierda, Centrar, Derecha, Justificar)
+    - Ctrl + Enter           : Salto manual de página
+
+================================================================================
+15. MAPA TÉCNICO DEL BACKEND (140 ACCIONES DISPATCH + 29 SLOTS NATIVOS)
+================================================================================
+Esta sección sirve como inventario exacto de capacidades del backend en
+core/bridge.py para evaluar qué integraciones o extensiones ya tienen base.
+
+15.1. Los 29 métodos @Slot directos en AegisBridge
+  - Ciclo y estado: bootstrap, dispatch, restart_application
+  - Ventana y UI: window_action, toggle_fullscreen, set_window_theme,
+    dialog_action, copy_to_clipboard
+  - Backups rápidos: delete_backup, delete_backups_batch, prune_backups
+  - Medios y adjuntos: pick_stock_attachment, open_stock_attachment,
+    pick_and_save_media, save_media_file, read_media_crop_data_url
+  - Mercado (red explícita): fetch_market_data, fetch_market_data_async
+  - Sub-apps (Strata): preload_sub_app, run_sub_app_tutorial, open_sub_app,
+    get_sub_app_sessions, toggle_sub_app
+  - Caché y GPU: get_cache_stats, clear_app_cache, get_display_prefs,
+    save_display_prefs
+  - Exportación CV: export_cv_pdf, export_cv_docx
+
+15.2. Las 140 acciones dispatch agrupadas por dominio
+  - Finanzas — Cuentas, Categorías y Configuración (8):
+      account.save, account.delete, category.save, category.delete,
+      treasury.config, treasury.profile.save, treasury.profile.delete,
+      treasury.profile.switch
+  - Finanzas — Movimientos, Exportación y Mercado (11):
+      treasury.save_tx (vía libro), treasury.delete_tx,
+      treasury.delete_tx_batch, treasury.restore_tx, treasury.export_csv,
+      treasury.export_xlsx, treasury.fetch_dollars_full, treasury.fetch_uva,
+      treasury.contact.save, treasury.contact.delete, cycle.check
+  - Finanzas — Obligaciones, Deudas, Inversiones y Diezmo (14):
+      treasury.obligation.save, treasury.obligation.delete,
+      treasury.obligation.toggle, treasury.recurring.skip_once,
+      treasury.recurring_sync, treasury.invest.save, treasury.invest.delete,
+      treasury.shared_debt.add, treasury.shared_debt.delete,
+      treasury.shared_debt.settle, treasury.shared_debt.unsettle,
+      treasury.tithe_reserve.save, treasury.tithe_reserve.deliver,
+      treasury.tithe_reserve.delete
+  - Finanzas — Despensa y Stock (10):
+      treasury.stock.save, treasury.stock.delete, treasury.stock.adjust,
+      treasury.stock.restock, treasury.stock.open_spare, treasury.stock.retire,
+      treasury.stock.category.save, treasury.stock.maintenance.add,
+      treasury.stock.create_replacement_goal, treasury.stock.import_entertainment
+  - Desarrollo Personal — Tareas, Sprints, Objetivos, Estudiante y Tienda RPG (18):
+      task.create, task.update, task.toggle, task.delete, task.add_focus_minutes,
+      sprint.action, campaign.action, mission.save_node, mission.move_nodes,
+      mission.complete, mission.uncomplete, mission.delete, mission.investigate,
+      growth.student.save, shop.save_item, shop.delete_item, shop.redeem,
+      operator.update
+  - Constructor de CV (3):
+      cv.save, cv.export.pdf, cv.export.docx
+  - Contactos Unificados (4):
+      contacts.save, contacts.delete, contacts.profile, contacts.bulk_migrate
+  - Entretenimiento y Juegos de Mesa (10):
+      media.sync, entertainment.import.pick_file, entertainment.import.preview,
+      entertainment.import.apply, entertainment.import.repair_local,
+      entertainment.import.repair_anilist, boardgames.save, boardgames.delete,
+      boardgames.match.save, boardgames.match.delete
+  - Wiki / Códice (4):
+      codex.manage, codex.entity.save, codex.entity.duplicate,
+      codex.entity.delete
+  - Seguridad, PIN, Bóveda .apexvault y Auditoría de Datos (17):
+      security.status, security.pin.enable, security.pin.disable,
+      security.pin.verify, security.pin.lock, security.pin.recover,
+      security.autolock.set, security.recovery.export_txt, security.audit.list,
+      vault.export, vault.restore, vault.mirror.pick, vault.mirror.set,
+      vault.mirror.sync, data.audit.scan, data.audit.merge_contacts,
+      data.audit.cleanup_orphans
+  - Backups, Estado, Sistema y Escritorio Windows (16):
+      backup.create, backup.list, backup.restore, backup.delete,
+      backup.delete_batch, backup.prune, backups.daily.create,
+      backups.daily.list, backups.daily.restore, state.flush,
+      state.restore_snapshot, settings.update, clipboard.copy,
+      desktop.widget.toggle, desktop.widget.focus, desktop.app.quit,
+      window.launch_setup, window.open_folder
+  - Nube Unificada, Amigos y Strata Cloud (23):
+      cloud.auth.register, cloud.auth.login, cloud.auth.logout,
+      cloud.auth.status, cloud.auth.recover, cloud.auth.verify_otp,
+      cloud.auth.update_profile, cloud.auth.adopt_local_progress,
+      cloud.auth.dismiss_local_progress, cloud.sync.push, cloud.sync.pull,
+      cloud.sync.auto, cloud.mobile.snapshot, cloud.friends.bundle,
+      cloud.friends.request, cloud.friends.accept, cloud.friends.remove,
+      cloud.friends.snapshot, cloud.strata.share_readonly,
+      cloud.strata.fetch_readonly, cloud.strata.list_shared,
+      cloud.strata.delete_shared, cloud.strata.share_friend,
+      cloud.strata.collab_sync
+
+================================================================================
+16. GUÍA DE CONTEXTO PARA DELIBERAR IDEAS CON OTRA IA
+================================================================================
+Si usas este documento para hacer lluvia de ideas (brainstorming) de producto,
+UX o nuevas funciones con otra IA, ten en cuenta estas reglas estructurales de
+Apex para que las propuestas sean viables y coherentes:
+
+  1. 100% Offline-First en runtime:
+     - Cualquier nueva función debe funcionar sin internet por defecto.
+     - El WebView bloquea conexiones externas; si una idea requiere datos de
+       internet (APIs públicas, precios, sincronización), debe ser opcional,
+       disparada a pedido del usuario y ejecutada exclusivamente en Python.
+  2. Estética Apex vNext:
+     - Diseño limpio y sereno: evitar bordes duros de 1px por todas partes,
+       evitar clip-path invasivos y evitar backdrop-filter: blur sobre zonas
+       con scroll (degrada FPS en Chromium embebido).
+     - Debe lucir bien tanto en temas oscuros (Night/Obsidian) como claros
+       (Paper/Daylight/Sepia).
+  3. Sinergia entre los 5 mundos (el mayor diferencial de Apex):
+     - Las mejores ideas aprovechan datos que Apex YA tiene cruzados:
+       Finanzas <-> Despensa/Stock <-> Contactos <-> Desarrollo Personal (Hoy,
+       Objetivos, Estudiante, CV) <-> Entretenimiento (Catálogo, Juegos de Mesa,
+       Ruleta) <-> Wiki/Códice <-> Strata Studio.
+  4. Escala y rendimiento real:
+     - Todo el frontend corre en ES Modules puros sin framework pesado, con
+       ECharts para gráficos y Three.js solo en el Hub Solar 3D.
+     - Las vistas con listas largas (Movimientos, Catálogo de Entretenimiento
+       250+ obras, Stock) usan paginación o filtros rápidos para mantener 60 FPS.
+  5. Privacidad y portabilidad:
+     - Toda nueva entidad debe integrarse en command_state.json (o archivo JSON
+       propio en %APPDATA%\Apex) para quedar cubierta automáticamente por los
+       backups diarios, la carpeta espejo, la bóveda E2EE .apexvault y la
+       sincronización en nube opcional.
+
+================================================================================
+FIN DEL DOCUMENTO — APEX DOCUMENTACIÓN COMPLETA
+================================================================================
