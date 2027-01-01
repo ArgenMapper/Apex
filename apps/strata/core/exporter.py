@@ -56,6 +56,7 @@ def build_export_html_doc(
     color = layout["color"].lstrip("#")
     r, g, b = (int(color[i:i+2], 16) for i in (0, 2, 4))
     ink = "#161616" if r * .299 + g * .587 + b * .114 > 150 else "#eeeeef"
+    safe_font_family = re.sub(r"""['";{}<>\\]""", "", str(font_family or "Georgia")).strip() or "Georgia"
     line_height = layout["line_height"] or line_height
     margins = " ".join(f"{layout['margins'][key]}cm" for key in ("top", "right", "bottom", "left"))
     return f"""<!DOCTYPE html>
@@ -69,7 +70,7 @@ def build_export_html_doc(
     @bottom-center {{ content: {footer_css}{footer_counter}; font: 9pt Georgia; color: #777; }}
   }}
   body {{
-    font-family: '{font_family}', Georgia, serif;
+    font-family: '{safe_font_family}', Georgia, serif;
     margin: 0; padding: 0;
     column-count: {layout['columns']}; column-gap: 1cm;
     line-height: {line_height}; font-size: {font_size}px;

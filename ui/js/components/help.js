@@ -229,6 +229,7 @@ let _sharedCloseTimer = null;
 let _hoverOpenTimer = null;
 let _keywordOpenTimer = null;
 let _docListenersBound = false;
+let _clickCaptureRemoveTimer = null;
 let _swallowNextOutsideClick = false;
 
 function cancelSharedClose() {
@@ -329,6 +330,11 @@ function onGlobalKeyDown(ev) {
 function syncDocListeners() {
   const need = _tooltipStack.length > 0;
   if (need && !_docListenersBound) {
+    if (_clickCaptureRemoveTimer !== null) {
+      window.clearTimeout(_clickCaptureRemoveTimer);
+      _clickCaptureRemoveTimer = null;
+      document.removeEventListener('click', onGlobalClickCapture, true);
+    }
     _docListenersBound = true;
     document.addEventListener('pointerdown', onGlobalPointerDown, true);
     document.addEventListener('click', onGlobalClickCapture, true);
@@ -336,7 +342,11 @@ function syncDocListeners() {
   } else if (!need && _docListenersBound) {
     _docListenersBound = false;
     document.removeEventListener('pointerdown', onGlobalPointerDown, true);
-    window.setTimeout(() => document.removeEventListener('click', onGlobalClickCapture, true), 0);
+    if (_clickCaptureRemoveTimer !== null) window.clearTimeout(_clickCaptureRemoveTimer);
+    _clickCaptureRemoveTimer = window.setTimeout(() => {
+      _clickCaptureRemoveTimer = null;
+      document.removeEventListener('click', onGlobalClickCapture, true);
+    }, 0);
     document.removeEventListener('keydown', onGlobalKeyDown, true);
   }
 }

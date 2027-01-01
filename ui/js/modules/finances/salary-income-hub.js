@@ -31,7 +31,12 @@ export function computeWorkingHoursMetrics(tr, laborIncomeCents = 0, totalFixedC
   const overrideMonthly = Math.max(0, Number(wh.monthly_hours_override) || 0);
   const monthlyHours = overrideMonthly > 0 ? overrideMonthly : Math.round(hoursPerDay * daysPerWeek * 4.33 * 10) / 10;
 
-  const payslipNetCents = safeInt(tr?.payslip_template?.net_cents, 0);
+  const latestHistEntry = (() => {
+    const h = tr?.payslip_history && typeof tr.payslip_history === 'object' ? tr.payslip_history : {};
+    const keys = Object.keys(h).sort().reverse();
+    return keys.length > 0 ? h[keys[0]] : null;
+  })();
+  const payslipNetCents = safeInt(tr?.payslip_template?.net_cents, 0) || safeInt(latestHistEntry?.net_cents, 0);
   const baseIncomeCents = Math.max(0, safeInt(laborIncomeCents, 0)) || payslipNetCents;
 
   if (baseIncomeCents <= 0 || monthlyHours <= 0) {
@@ -84,7 +89,9 @@ export function formatExpenseWorkHoursTooltip(amountCents, hourlyRateCents) {
 
 function buildMonthlyLaborSeries(tr, allTx, anchorYm, variableIncomeEnabled = false) {
   const history = tr?.payslip_history && typeof tr.payslip_history === 'object' ? tr.payslip_history : {};
-  const [ay, am] = String(anchorYm || new Date().toISOString().slice(0, 7))
+  const _nowS = new Date();
+  const _localYmS = `${_nowS.getFullYear()}-${String(_nowS.getMonth() + 1).padStart(2, '0')}`;
+  const [ay, am] = String(anchorYm || _localYmS)
     .split('-')
     .map((n) => Number(n));
   const months = [];
@@ -124,7 +131,8 @@ export function buildSalaryAndIncomeHub({
   const ct = getActiveChartTheme();
   const safeTx = Array.isArray(allTransactions) ? allTransactions : [];
   const payslip = tr?.payslip_template || null;
-  const histCurrentNet = safeInt(tr?.payslip_history?.[anchorYm]?.net_cents, 0);
+  const histCurEntry = tr?.payslip_history?.[anchorYm] || null;
+  const histCurrentNet = safeInt(histCurEntry?.net_cents, 0);
   const payslipNetCents = histCurrentNet > 0 ? histCurrentNet : safeInt(payslip?.net_cents, 0);
 
   const rawLaborCents = safeInt(classifiedIncome?.laborSalaryTotalCents, 0);
@@ -147,7 +155,9 @@ export function buildSalaryAndIncomeHub({
     hasRealSalary = true;
     salaryBaseSubtitle = trText('Base: Sueldo laboral registrado este mes', 'Base: Fixed labor salary logged this month');
   } else if (variableIncomeEnabled) {
-    const [ay, am] = String(anchorYm || new Date().toISOString().slice(0, 7)).split('-').map((n) => Number(n));
+    const _nowV = new Date();
+    const _localYmV = `${_nowV.getFullYear()}-${String(_nowV.getMonth() + 1).padStart(2, '0')}`;
+    const [ay, am] = String(anchorYm || _localYmV).split('-').map((n) => Number(n));
     const activeVarValues = [];
     for (let i = 0; i < 3; i += 1) {
       const d = new Date(ay, am - 1 - i, 1);
@@ -177,7 +187,9 @@ export function buildSalaryAndIncomeHub({
   // Aguinaldo (SAC): 50% de la mejor remuneración del semestre (solo si existe sueldo laboral o recibo real)
   const histVals = Object.values(tr?.payslip_history || {}).map((e) => safeInt(e?.gross_cents || e?.net_cents, 0));
   const bestRemCents = Math.max(
+    safeInt(tr?.sac_planning?.best_salary_cents, 0),
     safeInt(tr?.sac_planning?.best_remuneration_cents, 0),
+    safeInt(histCurEntry?.gross_cents, 0),
     safeInt(payslip?.gross_cents, 0),
     payslipNetCents,
     strictFixedLaborCents,
@@ -188,12 +200,18 @@ export function buildSalaryAndIncomeHub({
   const estSacCents = bestRemCents > 0 ? Math.round((bestRemCents * 0.5 * monthsWorked) / 6) : 0;
 
   const nowDt = new Date();
-  const nextSacTarget =
-    nowDt.getMonth() < 6
-      ? new Date(nowDt.getFullYear(), 5, 30)
-      : new Date(nowDt.getFullYear(), 11, 18);
+  const junTarget = new Date(nowDt.getFullYear(), 5, 30);
+  const decTarget = new Date(nowDt.getFullYear(), 11, 18);
+  let nextSacTarget = junTarget;
+  let nextSacLabel = trText('1er SAC (Junio)', '1st Bonus (June)');
+  if (nowDt > decTarget) {
+    nextSacTarget = new Date(nowDt.getFullYear() + 1, 5, 30);
+    nextSacLabel = trText('1er SAC (Junio)', '1st Bonus (June)');
+  } else if (nowDt >= junTarget) {
+    nextSacTarget = decTarget;
+    nextSacLabel = trText('2do SAC (Diciembre)', '2nd Bonus (Dec)');
+  }
   const daysToSac = Math.max(0, Math.ceil((nextSacTarget.getTime() - nowDt.getTime()) / 86400000));
-  const nextSacLabel = nowDt.getMonth() < 6 ? trText('1er SAC (Junio)', '1st Bonus (June)') : trText('2do SAC (Diciembre)', '2nd Bonus (Dec)');
 
   // ── KPI 1: Sueldo / Ingreso Laboral Neto ──
   const kpiSalary = h(
@@ -455,7 +473,7 @@ export function buildSalaryAndIncomeHub({
     })
   );
 
-  const grossCents = safeInt(payslip?.gross_cents, 0);
+  const grossCents = safeInt(histCurEntry?.gross_cents, 0) || safeInt(payslip?.gross_cents, 0);
   const deductionsCents = Math.max(0, grossCents - payslipNetCents);
   const donutItems =
     grossCents > 0 && payslipNetCents > 0
@@ -532,7 +550,9 @@ export function buildSalaryAndIncomeHub({
   const rulesPanel = buildIncomeRulesConfigPanel(tr, {
     isReligious,
     collapsible: true,
-    onSaved: null,
+    onSaved: () => {
+      if (typeof onRefresh === 'function') onRefresh();
+    },
   });
 
   return h(

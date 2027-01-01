@@ -28,11 +28,13 @@ from apps.strata.core.secrets import (
     wincred_target_for_path,
     write_secret,
 )
+from core.calendar_math import resolve_obligation_due_date_for_ym
 from core.paths import PROJECT_ROOT, resolve_user_data_dir
 from core.schemas import (
     SCHEMA_VERSION,
     ensure_treasury_v7_defaults,
     ensure_unified_state_defaults,
+    migrate,
     now_local_iso,
     validate_codex,
     validate_command_state,
@@ -873,15 +875,15 @@ class AegisCloudManager:
                 "is_credit_card": bool(a.get("is_credit_card")),
             })
         if not accounts_out:
-            # Fallback saldo global cuando no hay sub_accounts
-            net_balance_cents = sum(
+            # Fallback saldo global cuando no hay sub_accounts (incluyendo opening_balance_cents)
+            net_balance_cents = int(tr.get("opening_balance_cents") or 0) + sum(
                 (abs(int(t.get("amount_cents") or 0)) if t.get("kind") == "income" else -abs(int(t.get("amount_cents") or 0)))
                 for t in all_tx
                 if t.get("kind") in ("income", "expense")
             )
 
         # 2. Obligaciones pendientes en ventana de confirmación de 7 días (o vencidas recientes)
-        obligations_raw = [o for o in (tr.get("obligations") or []) if isinstance(o, dict)]
+        obligations_raw = [o for o in (tr.get("obligations") or []) if isinstance(o, dict) and not o.get("deleted_at")]
         obligations_7d: list[dict[str, Any]] = []
         pending_obligations_cents = 0
         today_ord = None
@@ -892,16 +894,38 @@ class AegisCloudManager:
             today_ord = None
 
         for ob in obligations_raw:
+            term_ym = str(ob.get("terminated_after_ym") or "").strip()[:7]
+            if term_ym and cur_ym > term_ym:
+                continue
+            skipped_ms = ob.get("skipped_months") if isinstance(ob.get("skipped_months"), list) else []
+            if cur_ym in skipped_ms:
+                continue
             status = str(ob.get("status") or "pending")
             paid_ym = str(ob.get("paid_ym") or "")
-            is_paid = status == "paid" or paid_ym == cur_ym
+            is_paid = (status == "paid" and (not paid_ym or paid_ym == cur_ym))
             amt_c = abs(int(ob.get("amount_cents") or 0))
             if not is_paid:
                 pending_obligations_cents += amt_c
-            due_day = max(1, min(28, int(ob.get("due_day") or 1)))
-            due_iso = str(ob.get("due_date") or "")[:10]
-            if not due_iso or len(due_iso) != 10:
-                due_iso = f"{cur_ym}-{due_day:02d}"
+            raw_due_date = str(ob.get("due_date") or "").strip()[:10]
+            due_iso = ""
+            if not is_paid and today_ord is not None and len(raw_due_date) == 10:
+                try:
+                    rdy, rdm, rdd = (int(x) for x in raw_due_date.split("-"))
+                    raw_delta = (_date(rdy, rdm, rdd) - today_ord).days
+                    if -31 <= raw_delta < 0:
+                        due_iso = raw_due_date
+                except Exception:
+                    due_iso = ""
+            if not due_iso:
+                try:
+                    due_iso = resolve_obligation_due_date_for_ym(ob, cur_ym)
+                except Exception:
+                    due_day_fb = max(1, min(28, int(ob.get("due_day") or 1)))
+                    due_iso = f"{cur_ym}-{due_day_fb:02d}"
+            try:
+                due_day = int(due_iso.split("-")[2])
+            except Exception:
+                due_day = max(1, min(31, int(ob.get("due_day") or 1)))
             days_left = 0
             if today_ord is not None:
                 try:
@@ -929,7 +953,7 @@ class AegisCloudManager:
                     "grace_days": grace_days,
                     "in_grace_period": in_grace,
                     "account_id": ob.get("account_id"),
-                    "status": status,
+                    "status": "pending",
                 })
         obligations_7d.sort(key=lambda x: x["days_left"])
 
@@ -963,13 +987,13 @@ class AegisCloudManager:
                 continue
             vaquita_out.append({
                 "id": str(d.get("id") or ""),
-                "person": str(d.get("person_name") or d.get("person") or d.get("name") or "Contacto"),
+                "person": str(d.get("person") or d.get("person_name") or d.get("name") or "Contacto"),
                 "contact_id": d.get("contact_id"),
                 "direction": str(d.get("direction") or "owed_to_me"),
                 "amount_cents": abs(int(d.get("amount_cents") or 0)),
                 "paid_cents": abs(int(d.get("paid_cents") or 0)),
-                "note": str(d.get("note") or d.get("concept") or ""),
-                "status": str(d.get("status") or ("settled" if d.get("settled") else "open")),
+                "note": str(d.get("concept") or d.get("note") or ""),
+                "status": str(d.get("status") or ("settled" if d.get("settled") else "pending")),
                 "updated_at": str(d.get("updated_at") or d.get("created_at") or now_iso),
             })
 
@@ -1152,6 +1176,7 @@ class AegisCloudManager:
                 "pantry_items": pantry_compact,
                 "categories": categories_out,
             },
+            "acked_op_ids": self._load_mobile_acked_op_ids(),
             "contacts": contacts_out,
             "shared_platforms": shared_platforms_out,
             "entertainment": {
@@ -1168,17 +1193,50 @@ class AegisCloudManager:
         """Alias retrocompatible de build_mobile_snapshot()."""
         return self.build_mobile_snapshot()
 
+    def _mobile_acked_ops_path(self) -> Path:
+        base_dir = self._storage.paths.base_dir if self._storage is not None else resolve_user_data_dir()
+        return base_dir / ".mobile_acked_ops.json"
+
+    def _load_mobile_acked_op_ids(self) -> list[str]:
+        p = self._mobile_acked_ops_path()
+        try:
+            if p.is_file():
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(data, list):
+                    return [str(x) for x in data[-500:] if x]
+        except Exception:
+            pass
+        return []
+
+    def _save_mobile_acked_op_ids(self, ids: list[str]) -> None:
+        p = self._mobile_acked_ops_path()
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            dedup: list[str] = []
+            seen: set[str] = set()
+            for x in ids[-500:]:
+                sx = str(x or "").strip()
+                if sx and sx not in seen:
+                    seen.add(sx)
+                    dedup.append(sx)
+            p.write_text(json.dumps(dedup, ensure_ascii=True), encoding="utf-8")
+        except Exception:
+            pass
+
     def apply_mobile_sync_queue(self, ops: list[dict[str, Any]]) -> dict[str, Any]:
         """Fusiona operaciones offline generadas en Apex Móvil hacia Apex Desktop de forma idempotente.
 
         Reglas de seguridad:
-        - Merge por ID + timestamp (`updated_at`), jamás borra ni pisa datos más nuevos del escritorio.
-        - Valida el CommandState resultante contra `validate_command_state()` antes de guardar.
+        - Deduplica por `op_id` persistido en `.mobile_acked_ops.json` + timestamp (`updated_at`).
+        - Jamás borra ni pisa datos más nuevos del escritorio.
+        - Valida cada operación antes de confirmar `CommandState` contra `validate_command_state()`.
         """
         if not isinstance(ops, list) or not ops:
             return {"applied": 0, "skipped": 0, "snapshot": self.build_mobile_snapshot()}
 
         state = self._storage.load_command_state()
+        acked_list = self._load_mobile_acked_op_ids()
+        acked_set = set(acked_list)
         tr = state.setdefault("treasury", {})
         tx_list = tr.setdefault("transactions", [])
         obligations = tr.setdefault("obligations", [])
@@ -1224,6 +1282,10 @@ class AegisCloudManager:
             if not isinstance(op, dict):
                 skipped += 1
                 continue
+            op_id_raw = str(op.get("op_id") or "").strip()[:120]
+            if op_id_raw and op_id_raw in acked_set:
+                skipped += 1
+                continue
             op_type = str(op.get("type") or "").strip()
             data = op.get("payload") if isinstance(op.get("payload"), dict) else {}
             op_ts = str(op.get("ts") or op.get("updated_at") or now_iso)
@@ -1231,10 +1293,13 @@ class AegisCloudManager:
             if op_type == "finance.tx.add":
                 tx_id = _valid_uuid(data.get("id") or op.get("op_id"))
                 if tx_id in existing_tx_ids:
+                    if op_id_raw:
+                        acked_set.add(op_id_raw)
+                        acked_list.append(op_id_raw)
                     skipped += 1
                     continue
                 amt = abs(int(data.get("amount_cents") or 0))
-                if amt <= 0:
+                if amt <= 0 or amt > 999_999_999_999:
                     skipped += 1
                     continue
                 kind = str(data.get("kind") or "expense")
@@ -1242,7 +1307,8 @@ class AegisCloudManager:
                     kind = "expense"
                 cat = str(data.get("category") or ("Ingreso" if kind == "income" else "Otros")).strip()[:60] or "Otros"
                 concept = str(data.get("concept") or data.get("note") or cat).strip()[:200] or cat
-                dt_str = str(data.get("date") or today_iso)[:10]
+                dt_raw = str(data.get("date") or today_iso)[:10]
+                dt_str = dt_raw if re.match(r"^\d{4}-\d{2}-\d{2}$", dt_raw) else today_iso
                 acc_id = data.get("account_id") or default_acc_id
                 tx_list.append({
                     "id": tx_id,
@@ -1330,6 +1396,13 @@ class AegisCloudManager:
                 if not bought and total_cents <= 0:
                     skipped += 1
                     continue
+                tx_id = _valid_uuid(data.get("tx_id") or op.get("op_id"))
+                if total_cents > 0 and tx_id in existing_tx_ids:
+                    if op_id_raw:
+                        acked_set.add(op_id_raw)
+                        acked_list.append(op_id_raw)
+                    skipped += 1
+                    continue
                 bought_manual_ids: set[str] = set()
                 for b in bought:
                     if not isinstance(b, dict):
@@ -1351,6 +1424,8 @@ class AegisCloudManager:
                                         "unit_price": unit_price,
                                         "qty": b_qty,
                                     })
+                                    if len(ph) > 240:
+                                        del ph[:-240]
                     else:
                         mid = str(b.get("id") or "")
                         if mid:
@@ -1360,26 +1435,30 @@ class AegisCloudManager:
                         m for m in manual_shop if isinstance(m, dict) and str(m.get("id") or "") not in bought_manual_ids
                     ]
                     manual_shop = sinv["shopping_manual_items"]
-                if total_cents > 0:
-                    tx_id = _valid_uuid(data.get("tx_id") or op.get("op_id"))
-                    if tx_id not in existing_tx_ids:
-                        names_preview = ", ".join(str(b.get("name") or "") for b in bought[:3] if isinstance(b, dict) and b.get("name"))
-                        concept = f"Compra supermercado ({names_preview})" if names_preview else "Compra supermercado"
-                        tx_list.append({
-                            "id": tx_id,
-                            "kind": "expense",
-                            "amount_cents": total_cents,
-                            "category": "Supermercado",
-                            "concept": concept[:200],
-                            "date": str(data.get("date") or today_iso)[:10],
-                            "account_id": str(data.get("account_id") or default_acc_id or "") or None,
-                            "created_at": op_ts,
-                            "updated_at": op_ts,
-                            "revision": 1,
-                            "deleted_at": None,
-                            "origin_device_id": device_id,
-                        })
-                        existing_tx_ids.add(tx_id)
+                if total_cents > 0 and tx_id not in existing_tx_ids:
+                    names_preview = ", ".join(str(b.get("name") or "") for b in bought[:3] if isinstance(b, dict) and b.get("name"))
+                    concept = f"Compra supermercado ({names_preview})" if names_preview else "Compra supermercado"
+                    tx_date_s = str(data.get("date") or today_iso)[:10]
+                    if not re.match(r"^\d{4}-\d{2}-\d{2}$", tx_date_s):
+                        tx_date_s = today_iso
+                    tx_list.append({
+                        "id": tx_id,
+                        "kind": "expense",
+                        "amount_cents": min(total_cents, 999_999_999_999),
+                        "category": "Supermercado",
+                        "concept": concept[:200],
+                        "date": tx_date_s,
+                        "account_id": str(data.get("account_id") or default_acc_id or "") or None,
+                        "created_at": op_ts,
+                        "updated_at": op_ts,
+                        "revision": 1,
+                        "deleted_at": None,
+                        "origin_device_id": device_id,
+                    })
+                    existing_tx_ids.add(tx_id)
+                if op_id_raw:
+                    acked_set.add(op_id_raw)
+                    acked_list.append(op_id_raw)
                 applied += 1
 
             elif op_type == "shopping.item.add":
@@ -1422,20 +1501,27 @@ class AegisCloudManager:
                     target_m["watchedDate"] = str(data["watchedDate"] or "")[:10]
                 if "completedAt" in data and data["completedAt"]:
                     target_m["completedAt"] = str(data["completedAt"])[:10]
-                target_m["updatedAt"] = incoming_upd[:10] if len(incoming_upd) >= 10 else today_iso
-                # Registrar consumo para estadísticas de plataformas
+                target_m["updatedAt"] = incoming_upd[:19] if len(incoming_upd) >= 19 else today_iso
+                # Registrar consumo para estadísticas de plataformas de forma idempotente
                 if data.get("delta_ep") and int(data.get("delta_ep") or 0) > 0:
                     clog = mt.setdefault("consumption_log", [])
                     if isinstance(clog, list):
-                        clog.append({
-                            "id": f"mob_{uuid.uuid4().hex[:10]}",
-                            "media_id": m_id,
-                            "title": str(target_m.get("title") or "")[:160],
-                            "platform_name": str(target_m.get("platform") or "")[:100] or None,
-                            "date": str(data.get("watchedDate") or today_iso)[:10],
-                            "amount": int(data.get("delta_ep") or 1),
-                            "unit": "ep",
-                        })
+                        det_id = f"mob_{hashlib.sha256((op_id_raw or f'{m_id}:{incoming_upd}').encode('utf-8')).hexdigest()[:14]}"
+                        if not any(isinstance(ce, dict) and ce.get("id") == det_id for ce in clog):
+                            clog.append({
+                                "id": det_id,
+                                "media_id": m_id,
+                                "title": str(target_m.get("title") or "")[:160],
+                                "platform_name": str(target_m.get("platform") or "")[:100] or None,
+                                "date": str(data.get("watchedDate") or today_iso)[:10],
+                                "amount": int(data.get("delta_ep") or 1),
+                                "unit": "ep",
+                            })
+                            if len(clog) > 4000:
+                                del clog[:-4000]
+                if op_id_raw:
+                    acked_set.add(op_id_raw)
+                    acked_list.append(op_id_raw)
                 applied += 1
 
             elif op_type == "boardgames.match.add":
@@ -1483,10 +1569,12 @@ class AegisCloudManager:
         if applied > 0:
             validate_command_state(state)
             self._storage.save_command_state(state)
+            self._save_mobile_acked_op_ids(acked_list)
 
         return {
             "applied": applied,
             "skipped": skipped,
+            "acked_op_ids": acked_list[-500:],
             "snapshot": self.build_mobile_snapshot(),
             "command_state": state,
         }
@@ -1634,6 +1722,22 @@ class AegisCloudManager:
                         continue
                     raise
         return False
+
+    def _storage_clear_all_buckets(self, session: dict[str, str], object_path: str, raw_bytes: bytes) -> None:
+        buckets: list[str] = []
+        for b in (session.get("bucket"), "aegis-cloud", "strata-projects"):
+            clean = str(b or "").strip()
+            if clean and clean not in buckets:
+                buckets.append(clean)
+        for bkt in buckets:
+            for method in ("POST", "PUT"):
+                try:
+                    self._storage_request(session, object_path, method=method, body=raw_bytes, bucket_override=bkt, upsert=True)
+                    break
+                except CloudAuthError as exc:
+                    if getattr(exc, "http_status", 0) in (400, 403, 404, 409):
+                        continue
+                    raise
 
     def _storage_download_with_fallback(self, session: dict[str, str], object_path: str) -> bytes | None:
         """Descarga un objeto JSON de Storage probando los buckets configurados sin lanzar 404."""
@@ -1853,7 +1957,14 @@ class AegisCloudManager:
         )
         if not isinstance(rows, list) or not rows:
             raise CloudAuthError("SHARED_DOC_NOT_FOUND", "No se encontró el documento compartido o expiró su enlace.")
-        return {"document": rows[0], "read_only": True}
+        row_out = rows[0]
+        if isinstance(row_out, dict) and isinstance(row_out.get("doc_payload"), dict):
+            try:
+                from apps.strata.core.security import sanitize_project as _sanitize_strata_proj
+                row_out["doc_payload"] = _sanitize_strata_proj(row_out["doc_payload"])
+            except Exception:
+                pass
+        return {"document": row_out, "read_only": True}
 
     def list_shared_strata_docs(self) -> list[dict[str, Any]]:
         """Lista los documentos .strata propios o compartidos con el usuario conectado."""
@@ -2000,7 +2111,9 @@ class AegisCloudManager:
                     alt_code = re.sub(r"^#APEX-", "#AEGIS-", target_code) if target_code.startswith("#APEX-") else re.sub(r"^#AEGIS-", "#APEX-", target_code)
                     for cand_c in (target_code, target_code.lstrip("#"), alt_code, alt_code.lstrip("#")):
                         filters.append(f"friend_code.eq.{cand_c}")
-                filters.append(f"display_name.ilike.{q}")
+                safe_q = re.sub(r"[,()*\\]", "", q).strip()
+                if safe_q:
+                    filters.append(f"display_name.ilike.{safe_q}")
                 prof_rows = self._rest_request(
                     sess["url"],
                     sess["key"],
@@ -2354,6 +2467,12 @@ class AegisCloudManager:
         if not isinstance(rows, list) or not rows:
             raise CloudAuthError("SHARED_DOC_NOT_FOUND", "No se encontró el documento compartido.")
         current = rows[0]
+        if isinstance(current, dict) and isinstance(current.get("doc_payload"), dict):
+            try:
+                from apps.strata.core.security import sanitize_project as _sanitize_strata_proj
+                current["doc_payload"] = _sanitize_strata_proj(current["doc_payload"])
+            except Exception:
+                pass
         if doc_payload is None:
             return {"document": current, "revision": int(current.get("revision") or 1), "conflict_merged": False}
 
@@ -2394,12 +2513,24 @@ class AegisCloudManager:
             "conflict_merged": conflict_merged,
         }
 
+    def _portable_cloud_e2ee_key(self, sess: dict[str, Any]) -> bytes:
+        uid = str(sess.get("user_id") or "local").strip()
+        proj_ref = str(sess.get("url") or "").strip().lower()
+        return hashlib.sha256(f"apex-cloud-e2ee-portable-v2:{uid}:{proj_ref}".encode("utf-8")).digest()
+
     def _resolve_cloud_e2ee_secret(self, sess: dict[str, Any], passphrase: str | None = None) -> str | bytes:
         clean = str(passphrase or "").strip()
         if clean:
             return clean
+        return self._portable_cloud_e2ee_key(sess)
+
+    def _candidate_cloud_e2ee_secrets(self, sess: dict[str, Any], passphrase: str | None = None) -> list[str | bytes]:
+        clean = str(passphrase or "").strip()
+        if clean:
+            return [clean]
+        cands: list[str | bytes] = [self._portable_cloud_e2ee_key(sess)]
         if self._storage is not None and getattr(self._storage, "_active_master_key", None):
-            return bytes(self._storage._active_master_key)
+            cands.append(bytes(self._storage._active_master_key))
         uid = str(sess.get("user_id") or "local").strip()
         base_root = self._storage.root_paths.base_dir if self._storage is not None else resolve_user_data_dir()
         secret_path = base_root / f".cloud_e2ee_{uid[:24]}.key"
@@ -2407,16 +2538,10 @@ class AegisCloudManager:
             try:
                 existing = secret_path.read_text(encoding="utf-8").strip()
                 if len(existing) >= 16:
-                    return existing
+                    cands.append(existing)
             except Exception:
                 pass
-        generated = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
-        try:
-            secret_path.parent.mkdir(parents=True, exist_ok=True)
-            secret_path.write_text(generated, encoding="utf-8")
-        except Exception:
-            pass
-        return generated
+        return cands
 
     def build_unified_cloud_bundle(self, user_id: str = "local") -> dict[str, Any]:
         """Empaqueta TODO Apex (Finanzas, Despensa/Stock, Contactos, Desarrollo, Entretenimiento, Wiki, Ajustes y Strata)."""
@@ -2530,9 +2655,9 @@ class AegisCloudManager:
                 if q_ops:
                     m_res = self.apply_mobile_sync_queue(q_ops)
                     mobile_queue_merged = int(m_res.get("applied") or 0)
-                    # Limpiar cola remota ya absorbida
+                    # Limpiar cola remota ya absorbida en todos los buckets (evita split-brain)
                     cleared_bytes = json.dumps({"schema": "apex.mobile.queue.v1", "ops": [], "cleared_at": now_local_iso()}).encode("utf-8")
-                    self._storage_upload_with_fallback(sess, f"{uid}/mobile_queue.json", cleared_bytes)
+                    self._storage_clear_all_buckets(sess, f"{uid}/mobile_queue.json", cleared_bytes)
         except Exception:
             pass
 
@@ -2664,8 +2789,19 @@ class AegisCloudManager:
 
         was_e2ee = parsed.get("schema") == "apex.cloud.e2ee.v2"
         if was_e2ee:
-            e2ee_secret = self._resolve_cloud_e2ee_secret(sess, passphrase)
-            bundle = self.decrypt_cloud_payload(parsed, e2ee_secret)
+            bundle = None
+            last_err: Exception | None = None
+            for cand_secret in self._candidate_cloud_e2ee_secrets(sess, passphrase):
+                try:
+                    bundle = self.decrypt_cloud_payload(parsed, cand_secret)
+                    break
+                except CloudAuthError as exc:
+                    last_err = exc
+                    continue
+            if bundle is None:
+                if last_err is not None:
+                    raise last_err
+                raise CloudAuthError("CLOUD_DECRYPT_FAILED", "No se pudo descifrar el respaldo en la nube.")
         else:
             bundle = parsed
 
@@ -2687,6 +2823,7 @@ class AegisCloudManager:
         if not isinstance(cmd_state, dict) or not isinstance(codexes, dict):
             raise CloudAuthError("CLOUD_INVALID_BUNDLE", "El respaldo en la nube está incompleto.")
 
+        cmd_state = migrate(cmd_state, kind="command_state")
         if isinstance(cmd_state.get("treasury"), dict):
             ensure_treasury_v7_defaults(cmd_state["treasury"])
         ensure_unified_state_defaults(cmd_state)

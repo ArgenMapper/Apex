@@ -85,6 +85,7 @@ export async function exportFinanceWorkbookXlsx({
   subAccounts = [],
   classifiedIncome = null,
   alreadyPaidCents = 0,
+  initialPendingToPayCents = null,
   walletsBalanceCents = 0,
   resolveCatMeta = null,
   resolveDueState = null,
@@ -290,6 +291,7 @@ export function buildQuickMonthSheetCard({
   subAccounts = [],
   classifiedIncome,
   alreadyPaidCents = 0,
+  initialPendingToPayCents = null,
   walletsBalanceCents = 0,
   resolveCatMeta,
   resolveDueState,
@@ -330,12 +332,18 @@ export function buildQuickMonthSheetCard({
       installmentLabel: totInst > 0 ? `${curInst}/${totInst} (-${Math.max(0, totInst - curInst)})` : '—',
       estimatedCents: estC,
       realCents: realC,
+      initialPaidAmountCents: due.isPaid ? realC : 0,
       isPaid: Boolean(due.isPaid),
     };
   });
 
-  // Base de "ya pagado" sin contar estas boletas, para poder recalcular Fórmula del Mes en vivo
+  // Base de "ya pagado" y "falta pagar" no perteneciente a estas boletas
   const initialOblPaidCents = rowsState.reduce((s, r) => s + (r.isPaid ? r.realCents : 0), 0);
+  const initialOblPendingCents = rowsState.reduce((s, r) => s + (!r.isPaid ? r.realCents : 0), 0);
+  const baseNonOblPendingCents =
+    typeof initialPendingToPayCents === 'number' && Number.isFinite(initialPendingToPayCents)
+      ? Math.max(0, initialPendingToPayCents - initialOblPendingCents)
+      : 0;
   const nonOblPaidBaseCents = Math.max(0, alreadyPaidCents - initialOblPaidCents);
   const baseWalletsBeforeDelta = walletsBalanceCents + initialOblPaidCents;
 
@@ -348,6 +356,7 @@ export function buildQuickMonthSheetCard({
     const sumEst = rowsState.reduce((s, r) => s + r.estimatedCents, 0);
     const sumReal = rowsState.reduce((s, r) => s + r.realCents, 0);
     const sumPaid = rowsState.reduce((s, r) => s + (r.isPaid ? r.realCents : 0), 0);
+    const sumPaidToggleCash = rowsState.reduce((s, r) => s + (r.isPaid ? (r.initialPaidAmountCents > 0 ? r.initialPaidAmountCents : r.realCents) : 0), 0);
     const sumPend = Math.max(0, sumReal - sumPaid);
     const diff = sumReal - sumEst;
     const diffPct = sumEst > 0 ? Math.round((diff / sumEst) * 100) : 0;
@@ -362,8 +371,8 @@ export function buildQuickMonthSheetCard({
     if (formulaController && typeof formulaController.updateNumbers === 'function') {
       formulaController.updateNumbers({
         nextPaidCents: nonOblPaidBaseCents + sumPaid,
-        nextPendingCents: sumPend,
-        nextWalletsCents: baseWalletsBeforeDelta - sumPaid,
+        nextPendingCents: baseNonOblPendingCents + sumPend,
+        nextWalletsCents: baseWalletsBeforeDelta - sumPaidToggleCash,
       });
     }
   };

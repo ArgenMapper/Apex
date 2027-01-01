@@ -254,7 +254,15 @@ export function buildSectorEvolutionChartCard({
   const maxLen = Math.max(secSeries.length, genSeries.length);
   const windowPts = Math.min(24, Math.max(2, maxLen));
   const secSlice = secSeries.slice(-windowPts);
-  const genSlice = genSeries.slice(-secSlice.length);
+  const genByYm = new Map();
+  for (const gpt of genSeries) {
+    const gym = String(gpt?.fecha || '').slice(0, 7);
+    if (gym) genByYm.set(gym, gpt);
+  }
+  const genSlice = secSlice.map((pt, idx) => {
+    const ym = String(pt?.fecha || '').slice(0, 7);
+    return (ym && genByYm.get(ym)) || genSeries[Math.max(0, genSeries.length - secSlice.length + idx)] || { fecha: pt?.fecha, valor: null };
+  });
 
   const labels = secSlice.map((pt, idx) => {
     const ym = String(pt.fecha || '').slice(0, 7);
@@ -393,7 +401,11 @@ export function computePersonalIpcSeries(stockItems = [], rawHistory = []) {
       const prevAvg = prevArr.reduce((s, v) => s + v, 0) / prevArr.length;
       const currAvg = currArr.reduce((s, v) => s + v, 0) / currArr.length;
       if (prevAvg > 0) {
-        const pct = ((currAvg - prevAvg) / prevAvg) * 100;
+        const [py, pm] = sortedYms[i - 1].split('-').map(Number);
+        const [cy, cm] = sortedYms[i].split('-').map(Number);
+        const monthGap = Math.max(1, (cy - py) * 12 + (cm - pm));
+        const ratio = currAvg / prevAvg;
+        const pct = monthGap > 1 ? (Math.pow(ratio, 1 / monthGap) - 1) * 100 : (ratio - 1) * 100;
         const bucket = monthChanges.get(sortedYms[i]) || [];
         bucket.push(pct);
         monthChanges.set(sortedYms[i], bucket);

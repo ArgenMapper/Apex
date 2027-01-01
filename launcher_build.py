@@ -75,8 +75,10 @@ namespace AegisLauncher
                 System.Text.StringBuilder sb = new System.Text.StringBuilder(len + 1);
                 GetWindowText(hWnd, sb, sb.Capacity);
                 string title = sb.ToString().Trim();
-                if (title.StartsWith("Apex", StringComparison.OrdinalIgnoreCase)
-                    || title.StartsWith("AEGIS", StringComparison.OrdinalIgnoreCase))
+                if (title.Equals("Apex", StringComparison.OrdinalIgnoreCase)
+                    || title.StartsWith("Apex //", StringComparison.OrdinalIgnoreCase)
+                    || title.Equals("AEGIS", StringComparison.OrdinalIgnoreCase)
+                    || title.StartsWith("AEGIS //", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!title.Contains("Instalador") && !title.Contains("Setup"))
                     {

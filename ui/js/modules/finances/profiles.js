@@ -39,7 +39,12 @@ export function buildConsolidatedTreasurySnapshot(cmdState) {
     transactions: [],
     recurring_items: [],
     installments: [],
+    savings_goals: [],
     goals: [],
+    loans: [],
+    shared_debts: [],
+    tithe_reserves: [],
+    daily_cashflow_logs: [],
     investments: [],
     obligations: [],
     credit_cards: [],
@@ -58,16 +63,39 @@ export function buildConsolidatedTreasurySnapshot(cmdState) {
       if (acc) merged.sub_accounts.push({ ...acc, id: `${prof.id}::${acc.id}`, name: `${acc.name || acc.id} (${prof.name || ''})` });
     }
     for (const tx of src.transactions || []) {
-      if (tx) merged.transactions.push({ ...tx, account: tx.account ? `${prof.id}::${tx.account}` : '', note: tx.note ? `${tagPrefix} ${tx.note}` : tagPrefix });
+      if (tx) {
+        merged.transactions.push({
+          ...tx,
+          account_id: tx.account_id ? `${prof.id}::${tx.account_id}` : tx.account_id,
+          target_account_id: tx.target_account_id ? `${prof.id}::${tx.target_account_id}` : tx.target_account_id,
+          concept: tx.concept ? `${tagPrefix} ${tx.concept}` : tagPrefix,
+        });
+      }
     }
     for (const r of src.recurring_items || []) {
-      if (r) merged.recurring_items.push({ ...r, concept: `${r.concept || ''} (${prof.name || ''})` });
+      if (r) merged.recurring_items.push({ ...r, title: `${r.title || r.concept || ''} (${prof.name || ''})` });
     }
     for (const i of src.installments || []) {
       if (i) merged.installments.push({ ...i, title: `${i.title || ''} (${prof.name || ''})` });
     }
-    for (const g of src.goals || []) {
-      if (g) merged.goals.push({ ...g, name: `${g.name || ''} (${prof.name || ''})` });
+    for (const g of src.savings_goals || src.goals || []) {
+      if (g) {
+        const gMerged = { ...g, title: `${g.title || g.name || ''} (${prof.name || ''})`, name: `${g.name || g.title || ''} (${prof.name || ''})` };
+        merged.savings_goals.push(gMerged);
+        merged.goals.push(gMerged);
+      }
+    }
+    for (const ln of src.loans || []) {
+      if (ln) merged.loans.push({ ...ln, entity: `${ln.entity || ''} (${prof.name || ''})` });
+    }
+    for (const sd of src.shared_debts || []) {
+      if (sd) merged.shared_debts.push({ ...sd, concept: `${sd.concept || ''} (${prof.name || ''})` });
+    }
+    for (const trs of src.tithe_reserves || []) {
+      if (trs) merged.tithe_reserves.push({ ...trs });
+    }
+    for (const dc of src.daily_cashflow_logs || []) {
+      if (dc) merged.daily_cashflow_logs.push({ ...dc });
     }
     for (const inv of src.investments || []) {
       if (inv) merged.investments.push({ ...inv, name: `${inv.name || ''} (${prof.name || ''})` });

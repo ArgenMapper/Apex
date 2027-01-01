@@ -3671,14 +3671,19 @@ function buildCodexTopSwitcher(container, tabParams, activeViewMode, allEntities
         try {
           const res = await callFetchMarketData({ kind: 'wikipedia', query: termVal });
           const imported = buildWikipediaImportPayload(res, termVal);
-          const created = await dispatchAction('codex.entity.create', {
+          const created = await dispatchAction('codex.entity.save', {
             codex_slug: store.activeCodex?.slug || '',
-            name: imported.title || termVal,
-            type: 'lore',
-            subtitle: imported.subtitle || 'Wikipedia',
-            summary: imported.summary || '',
-            attributes: imported.attributes || [],
-            sections: imported.sections || [],
+            entity: {
+              name: imported.title || termVal,
+              type: 'lore',
+              subtitle: imported.subtitle || 'Wikipedia',
+              tabs: {
+                summary: imported.summary || '',
+                history: '',
+                classified: '',
+              },
+              attributes: Array.isArray(imported.attributes) ? imported.attributes : [],
+            },
           });
           showToast(tr(`Ficha creada desde Wikipedia: ${imported.title}`, `Entry created from Wikipedia: ${imported.title}`), 'success');
           wikiQuickInput.value = '';

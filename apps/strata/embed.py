@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -30,7 +31,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QColor, QIcon, QPalette
+from PySide6.QtGui import QColor, QIcon, QPageLayout, QPageSize, QPalette
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
@@ -64,7 +65,7 @@ from apps.strata.core.icon import generate_app_icon
 from apps.strata.core.layout import normalize_layout
 from apps.strata.core.platforms import reveal_command
 from apps.strata.core.security import PasswordRequired, ProjectSecurityError, protection, read_project, require_pro, share_package
-from apps.strata.core.server import start_local_server
+from apps.strata.core.server import start_local_server_with_handle
 from apps.strata.core.storage import (
     BACKUPS_DIR,
     BASE_DIR,
@@ -137,6 +138,28 @@ class _StrataLoopbackInterceptor(QWebEngineUrlRequestInterceptor):
                 return
             if scheme == "https" and (url.path().startswith("/rest/v1/") or url.path().startswith("/realtime/v1")):
                 return
+        info.block(True)
+
+
+class _PdfLocalOnlyInterceptor(QWebEngineUrlRequestInterceptor):
+    """Permite únicamente recursos embebidos (data/blob/qrc) y fuentes locales de Strata al renderizar PDF."""
+
+    def __init__(self, fonts_dir: Path, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._fonts_dir = fonts_dir.resolve()
+
+    def interceptRequest(self, info: QWebEngineUrlRequestInfo) -> None:
+        url: QUrl = info.requestUrl()
+        scheme = url.scheme().lower()
+        if scheme in {"data", "blob", "qrc"}:
+            return
+        if scheme == "file":
+            try:
+                local_path = Path(url.toLocalFile()).resolve()
+                if local_path.is_relative_to(self._fonts_dir):
+                    return
+            except Exception:
+                pass
         info.block(True)
 
 
@@ -408,9 +431,13 @@ class StrataMainThreadDispatcher(QObject):
         self._set_current(path)
         return {"ok": True, "state": store.state_with_meta(state)}
 
+    def _allow_test_path(self) -> bool:
+        return os.environ.get("STRATA_ALLOW_TEST_PATHS") == "1" or self.window is None
+
     def _do_file_open(self, data: dict[str, Any]) -> dict[str, Any]:
         self._bring_front()
-        file_path = data.get("test_path") or QFileDialog.getOpenFileName(
+        raw_test = data.get("test_path") if self._allow_test_path() else None
+        file_path = raw_test or QFileDialog.getOpenFileName(
             self.window,
             self._tr("Abrir proyecto o documento (.strata / .docx)", "Open project or document (.strata / .docx)"),
             str(_start_dir()),
@@ -422,7 +449,8 @@ class StrataMainThreadDispatcher(QObject):
 
     def _do_file_import_word(self, data: dict[str, Any]) -> dict[str, Any]:
         self._bring_front()
-        file_path = data.get("test_path") or QFileDialog.getOpenFileName(
+        raw_test = data.get("test_path") if self._allow_test_path() else None
+        file_path = raw_test or QFileDialog.getOpenFileName(
             self.window,
             self._tr("Importar documento Word o texto (.docx / .md / .txt)", "Import Word or text document (.docx / .md / .txt)"),
             str(_start_dir()),
@@ -439,7 +467,8 @@ class StrataMainThreadDispatcher(QObject):
         self._bring_front()
         payload = data.get("payload") or {}
         title = (payload.get("document") or {}).get("title", "proyecto")
-        file_path = data.get("test_path") or QFileDialog.getSaveFileName(
+        raw_test = data.get("test_path") if self._allow_test_path() else None
+        file_path = raw_test or QFileDialog.getSaveFileName(
             self.window,
             self._tr("Guardar proyecto como...", "Save project as..."),
             str(_start_dir() / f"{_slug(title, 'proyecto')}.strata"),
@@ -560,7 +589,8 @@ class StrataMainThreadDispatcher(QObject):
         first = EXPORT_FILTERS.get(fmt, EXPORT_FILTERS["pdf"])
         others = ";;".join(v for v in EXPORT_FILTERS.values() if v != first)
         ext = {"pdf": ".pdf", "doc": ".doc", "docx": ".docx", "html": ".html", "md": ".md", "txt": ".txt"}.get(fmt, ".pdf")
-        file_path = data.get("test_path") or QFileDialog.getSaveFileName(
+        raw_test = data.get("test_path") if self._allow_test_path() else None
+        file_path = raw_test or QFileDialog.getSaveFileName(
             self.window,
             "Exportar texto final (Capa Base)",
             str(_start_dir() / f"{_slug(title, 'Texto_Final')}{ext}"),
@@ -593,7 +623,13 @@ class StrataMainThreadDispatcher(QObject):
         return {"ok": True, "file_path": str(out), "file_name": out.name}
 
     def _render_pdf(self, html_doc: str, out: Path, page_layout: dict[str, Any] | None = None) -> bool:
-        page = QWebEnginePage(self.window)
+        profile = QWebEngineProfile()
+        interceptor = _PdfLocalOnlyInterceptor(strata_resource_path("ui/fonts"), profile)
+        profile.setUrlRequestInterceptor(interceptor)
+        page = QWebEnginePage(profile)
+        pdf_settings = page.settings()
+        pdf_settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, False)
+        pdf_settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
         load_loop, pdf_loop = QEventLoop(), QEventLoop()
         result = {"ok": False}
         font_css_path = strata_resource_path("ui/fonts12.css")
@@ -616,10 +652,14 @@ class StrataMainThreadDispatcher(QObject):
         font_loop = QEventLoop()
         font_poll = QTimer()
         font_poll.timeout.connect(
-            lambda: page.runJavaScript("document.fonts.status === 'loaded'", lambda ready: font_loop.quit() if ready else None)
+            lambda: page.runJavaScript(
+                "document.fonts.status === 'loaded'",
+                QWebEngineScript.ScriptWorldId.ApplicationWorld,
+                lambda ready: font_loop.quit() if ready else None,
+            )
         )
         font_poll.start(50)
-        QTimer.singleShot(10000, font_loop.quit)
+        QTimer.singleShot(3000, font_loop.quit)
         font_loop.exec()
         font_poll.stop()
         normalized = normalize_layout(page_layout)
@@ -632,6 +672,7 @@ class StrataMainThreadDispatcher(QObject):
         )
         page.printToPdf(str(out), layout)
         pdf_loop.exec()
+        page.destroyed.connect(profile.deleteLater)
         page.deleteLater()
         return result["ok"] and out.exists()
 
@@ -889,10 +930,13 @@ class StrataEmbeddedWidget(QWidget):
         root_layout.addWidget(self._top_bar)
 
         self.dispatcher = StrataMainThreadDispatcher(self)
-        self._port = start_local_server(
+        self._api_token = secrets.token_urlsafe(24)
+        self._httpd, self._port = start_local_server_with_handle(
             lambda action, data: self.dispatcher.call(action, data),
             cloud_manager=lambda: getattr(getattr(self.host_window, "_bridge", None), "_cloud", None),
+            auth_token=self._api_token,
         )
+        self.destroyed.connect(self._shutdown_server)
         self._server_url = f"http://127.0.0.1:{self._port}/"
         self._cloud_session: dict[str, Any] = self._resolve_host_cloud_session()
 
@@ -943,6 +987,7 @@ class StrataEmbeddedWidget(QWidget):
             "platform": sys.platform,
             "nativeFrame": True,
             "embeddedInAegis": True,
+            "apiToken": self._api_token,
             "aegisTheme": self._theme_id,
             "aegisLanguage": self._language,
             "aegisIconStyle": self._icon_style,
@@ -1094,10 +1139,18 @@ class StrataEmbeddedWidget(QWidget):
         if not isinstance(cfg, dict):
             return
         ui_prefs = cfg.get("ui_prefs") or {}
-        strata_prefs = dict(cfg.get("strata_prefs") or {})
+        try:
+            from core.bridge import DEFAULT_STRATA_PREFS
+
+            base_prefs: dict[str, Any] = dict(DEFAULT_STRATA_PREFS)
+        except Exception:
+            base_prefs = {}
+        raw_strata = cfg.get("strata_prefs")
+        strata_prefs = {**base_prefs, **(raw_strata if isinstance(raw_strata, dict) else {})}
         lang = ui_prefs.get("language") or strata_prefs.get("language")
         if lang in ("es", "en"):
             self._language = lang
+            strata_prefs["language"] = lang
         icon_style = ui_prefs.get("icon_style")
         if icon_style in ("vivid", "translucent"):
             self._icon_style = icon_style
@@ -1130,6 +1183,7 @@ class StrataEmbeddedWidget(QWidget):
             return
         if prefs.get("language") in ("es", "en"):
             self._language = str(prefs["language"])
+            self._host_strata_prefs["language"] = self._language
             if hasattr(self, "_profile") and self._profile is not None:
                 self._profile.setSpellCheckLanguages(["en-US"] if self._language == "en" else ["es-ES", "es"])
         if prefs.get("icon_style") in ("vivid", "translucent"):
@@ -1156,6 +1210,8 @@ class StrataEmbeddedWidget(QWidget):
         ):
             if key in prefs:
                 self._host_strata_prefs[key] = prefs[key]
+        if hasattr(self, "_profile") and self._profile is not None:
+            self._profile.setSpellCheckEnabled(bool(self._host_strata_prefs.get("liveSpell", True)))
         self._push_host_state_to_js()
 
     def _resolve_host_cloud_session(self) -> dict[str, Any]:
@@ -1196,6 +1252,7 @@ class StrataEmbeddedWidget(QWidget):
             self._sync_host_prefs_from_storage()
             if hasattr(self, "_profile") and self._profile is not None:
                 self._profile.setSpellCheckLanguages(["en-US"] if self._language == "en" else ["es-ES", "es"])
+                self._profile.setSpellCheckEnabled(bool(self._host_strata_prefs.get("liveSpell", True)))
             self._push_host_state_to_js()
             self.inject_cloud_session(self._resolve_host_cloud_session(), force=True)
             self._page.runJavaScript(
@@ -1416,3 +1473,17 @@ class StrataEmbeddedWidget(QWidget):
         download.setDownloadDirectory(str(target.parent))
         download.setDownloadFileName(target.name)
         download.accept()
+
+    def _shutdown_server(self) -> None:
+        httpd = getattr(self, "_httpd", None)
+        if httpd is None:
+            return
+        self._httpd = None
+        try:
+            httpd.shutdown()
+            httpd.server_close()
+        except Exception:
+            pass
+
+    def cleanup(self) -> None:
+        self._shutdown_server()

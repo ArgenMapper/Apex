@@ -20,7 +20,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 from PySide6.QtCore import QEventLoop, QMarginsF, QTimer, QUrl
 from PySide6.QtGui import QPageLayout, QPageSize
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 
 from core.schemas import (
     CV_DATE_LAYOUTS_ENUM,
@@ -29,7 +29,7 @@ from core.schemas import (
     DEFAULT_CV_COLUMN_MAP,
     DEFAULT_CV_SECTION_ORDER,
 )
-from core.security import SecurityViolationError, sanitize_html_text
+from core.security import LocalOnlyUrlInterceptor, SecurityViolationError, sanitize_html_text
 
 _SAFE_PHOTO_RE = re.compile(r"^data:image/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$", re.IGNORECASE)
 _SAFE_HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -677,21 +677,30 @@ def sanitize_raw_cv_html(raw_html: str) -> str:
     txt = str(raw_html or "")
     txt = re.sub(r"<\s*script\b[^>]*>.*?<\s*/\s*script\s*>", "", txt, flags=re.IGNORECASE | re.DOTALL)
     txt = re.sub(r"\bon[a-z]+\s*=\s*(['\"]).*?\1", "", txt, flags=re.IGNORECASE | re.DOTALL)
-    txt = re.sub(r"\bon[a-z]+\s*=\s*[^\s>]+", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"<(iframe|object|embed|link|meta|base)[^>]*>.*?</\1>", "", txt, flags=re.IGNORECASE | re.DOTALL)
+    txt = re.sub(r"<(iframe|object|embed|link|meta|base)[^>]*/?>", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"@import\b[^;]*;", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"\b(src|href)\s*=\s*(['\"])?\s*(?:https?:|file:|javascript:)[^'\"\s>]*\2?", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"\bon[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+)", "", txt, flags=re.IGNORECASE)
     txt = re.sub(r"javascript\s*:", "", txt, flags=re.IGNORECASE)
     return txt
 
 
 def export_cv_pdf_file(html_content: str, dest_path: Path | str, *, timeout_ms: int = 15000) -> dict[str, Any]:
-    """Renderiza HTML limpio en un QWebEnginePage offscreen y exporta PDF vectorial A4 vía printToPdf."""
+    """Renderiza HTML limpio en un QWebEnginePage offscreen aislado y exporta PDF vectorial A4 vía printToPdf."""
     target = Path(dest_path).resolve()
     if target.suffix.lower() != ".pdf":
         target = target.with_suffix(".pdf")
     target.parent.mkdir(parents=True, exist_ok=True)
     safe_html = sanitize_raw_cv_html(html_content)
 
+    ui_dir = _resolve_ui_dir()
     profile = QWebEngineProfile()
+    interceptor = LocalOnlyUrlInterceptor(ui_dir, profile)
+    profile.setUrlRequestInterceptor(interceptor)
     page = QWebEnginePage(profile)
+    page.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, False)
+    page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, False)
     result: dict[str, Any] = {"ok": False, "error": "Timeout exportando PDF."}
     loop = QEventLoop()
 
@@ -719,13 +728,13 @@ def export_cv_pdf_file(html_content: str, dest_path: Path | str, *, timeout_ms: 
 
     page.pdfPrintingFinished.connect(_on_pdf_done)
     page.loadFinished.connect(_on_load_finished)
-    ui_base_url = QUrl.fromLocalFile(str(_resolve_ui_dir()) + "/")
+    ui_base_url = QUrl.fromLocalFile(str(ui_dir) + "/")
     page.setHtml(safe_html, ui_base_url)
     QTimer.singleShot(timeout_ms, loop.quit)
     loop.exec()
 
+    page.destroyed.connect(profile.deleteLater)
     page.deleteLater()
-    profile.deleteLater()
 
     if not result.get("ok") or not target.is_file() or target.stat().st_size < 100:
         raise SecurityViolationError("PDF_EXPORT_FAILED", str(result.get("error") or "Error generando PDF."))
@@ -736,7 +745,8 @@ def export_cv_pdf_file(html_content: str, dest_path: Path | str, *, timeout_ms: 
 
 
 def _docx_p(text: str, *, bold: bool = False, italic: bool = False, size_half_pt: int = 20, color_hex: str = "111827", space_after: int = 80, border_bottom: bool = False) -> str:
-    esc = xml_escape(str(text or ""))
+    clean_txt = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(text or ""))
+    esc = xml_escape(clean_txt)
     ppr_parts = [f"<w:spacing w:after='{space_after}' w:line='260' w:lineRule='auto'/>"]
     if border_bottom:
         ppr_parts.append(f"<w:pBdr><w:bottom w:val='single' w:sz='6' w:space='2' w:color='{color_hex}'/></w:pBdr>")

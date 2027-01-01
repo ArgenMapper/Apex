@@ -153,7 +153,7 @@ export function computeNetWorthSummary({
     const amt = Math.max(0, safeInt(sd.amount_cents, 0));
     if (amt <= 0) continue;
     if (sd.direction === 'i_owe') sharedOweCents += amt;
-    else if (sd.direction === 'they_owe_me') sharedOwedToMeCents += amt;
+    else if (sd.direction === 'owed_to_me' || sd.direction === 'they_owe_me') sharedOwedToMeCents += amt;
   }
 
   let pendingBillsCents = 0;
@@ -672,6 +672,19 @@ export function computePendingConfirmationItems(trState, { todayIso = todayIsoDa
     if (!rec || rec.deleted_at || rec.active === false) continue;
     const rid = String(rec.id || '');
     if (!rid || paidRecIds.has(rid) || String(rec.last_applied_month || '') === currYm) continue;
+    const recSchedType = String(rec.schedule_type || 'day_of_month');
+    if (recSchedType === 'bimonthly' || recSchedType === 'quarterly' || recSchedType === 'yearly') {
+      const startIsoRec = String(rec.start_date || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(startIsoRec)) {
+        const sy = Number(startIsoRec.slice(0, 4));
+        const sm = Number(startIsoRec.slice(5, 7));
+        const cy = Number(currYm.slice(0, 4));
+        const cm = Number(currYm.slice(5, 7));
+        const diffM = (cy - sy) * 12 + (cm - sm);
+        const stepM = recSchedType === 'bimonthly' ? 2 : recSchedType === 'quarterly' ? 3 : 12;
+        if (diffM < 0 || diffM % stepM !== 0) continue;
+      }
+    }
     const schedIso = resolveObligationDueDateForYm(rec, currYm);
     const skips = Array.isArray(rec.skipped_dates) ? rec.skipped_dates : [];
     if (skips.includes(schedIso)) continue;
@@ -700,6 +713,8 @@ export function computePendingConfirmationItems(trState, { todayIso = todayIsoDa
   const obligations = Array.isArray(tr.obligations) ? tr.obligations : [];
   for (const ob of obligations) {
     if (!ob || ob.deleted_at || ob.active === false) continue;
+    const termYm = String(ob.terminated_after_ym || '').trim().slice(0, 7);
+    if (termYm && currYm > termYm) continue;
     const oid = String(ob.id || '');
     if (!oid || paidOblIds.has(oid) || (ob.status === 'paid' && String(ob.paid_ym || '') === currYm)) continue;
     const skippedMonths = Array.isArray(ob.skipped_months) ? ob.skipped_months : [];

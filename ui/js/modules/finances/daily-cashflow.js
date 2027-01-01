@@ -303,6 +303,12 @@ export function renderVariableActivityDailySection({
                     title: trText('Eliminar jornada', 'Delete log'),
                     onClick: async () => {
                       const nextLogs = logs.filter((x) => x.id !== row.id);
+                      const linkedTxIds = Array.isArray(row.tx_ids) ? row.tx_ids.filter(Boolean) : [];
+                      if (linkedTxIds.length > 0) {
+                        try {
+                          await dispatchAction('treasury.delete_tx_batch', { ids: linkedTxIds }, { recordUndo: false, silent: true });
+                        } catch (_) {}
+                      }
                       await dispatchAction('treasury.config', { daily_cashflow_logs: nextLogs });
                     },
                   },

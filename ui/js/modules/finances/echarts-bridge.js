@@ -196,9 +196,14 @@ export function makeAreaGrad(hexColor, topAlpha = 0.38, botAlpha = 0.02) {
   const clean = String(hexColor || '#38BDF8').replace('#', '');
   let r = 56, g = 189, b = 248;
   if (clean.length === 6) {
-    r = parseInt(clean.slice(0, 2), 16) || 56;
-    g = parseInt(clean.slice(2, 4), 16) || 189;
-    b = parseInt(clean.slice(4, 6), 16) || 248;
+    const pr = parseInt(clean.slice(0, 2), 16);
+    const pg = parseInt(clean.slice(2, 4), 16);
+    const pb = parseInt(clean.slice(4, 6), 16);
+    if (Number.isFinite(pr) && Number.isFinite(pg) && Number.isFinite(pb)) {
+      r = pr;
+      g = pg;
+      b = pb;
+    }
   }
   return makeLinearGrad(`rgba(${r},${g},${b},${topAlpha})`, `rgba(${r},${g},${b},${botAlpha})`, false);
 }
@@ -222,11 +227,40 @@ export function mountEChartCanvas(option, { height = 220, className = '', onClic
   const mState = getFinanceMotionState();
   const reduced = mState.isOff;
   ensureVisibilityHook();
+  let waitRo = null;
+  let waitAttempts = 0;
   const initChart = () => {
-    if (!host.isConnected || typeof window === 'undefined' || !window.echarts) return;
-    if (host.clientWidth < 10 || host.clientHeight < 10) {
-      window.requestAnimationFrame(initChart);
+    if (!host.isConnected || typeof window === 'undefined' || !window.echarts) {
+      if (waitRo) {
+        waitRo.disconnect();
+        waitRo = null;
+      }
       return;
+    }
+    if (host.clientWidth < 10 || host.clientHeight < 10) {
+      if (!waitRo && typeof ResizeObserver !== 'undefined') {
+        waitRo = new ResizeObserver(() => {
+          if (!host.isConnected) {
+            waitRo?.disconnect();
+            waitRo = null;
+            return;
+          }
+          if (host.clientWidth >= 10 && host.clientHeight >= 10) {
+            waitRo?.disconnect();
+            waitRo = null;
+            initChart();
+          }
+        });
+        waitRo.observe(host);
+      } else if (waitAttempts < 20) {
+        waitAttempts += 1;
+        window.requestAnimationFrame(initChart);
+      }
+      return;
+    }
+    if (waitRo) {
+      waitRo.disconnect();
+      waitRo = null;
     }
     const existing = window.echarts.getInstanceByDom(host);
     const baseDuration = reduced ? 0 : mState.isLive ? 520 : 240;
@@ -742,9 +776,14 @@ export function buildEChartBars({
  */
 export function sampleSmoothSpline(yValues = [], stepsPerSegment = 16) {
   const ys = (Array.isArray(yValues) ? yValues : []).map((val) => {
-    const raw = val && typeof val === 'object' ? Number(val.value ?? 0) : Number(val ?? 0);
-    return Number.isFinite(raw) ? raw : 0;
+    if (val === null || val === undefined) return null;
+    const raw = val && typeof val === 'object' ? (val.value === null || val.value === undefined ? null : Number(val.value)) : Number(val);
+    return raw !== null && Number.isFinite(raw) ? raw : null;
   });
+  const hasNull = ys.some((v) => v === null);
+  if (hasNull) {
+    return ys.map((v, idx) => [idx, v]);
+  }
   const n = ys.length;
   if (n === 0) return [];
   if (n === 1) return [[0, ys[0]]];

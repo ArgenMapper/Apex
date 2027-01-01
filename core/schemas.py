@@ -2894,13 +2894,17 @@ def ensure_treasury_v7_defaults(treasury: dict[str, Any]) -> bool:
             if not isinstance(rec, dict):
                 continue
             if rec.get("schedule_type") not in {
+                "daily",
+                "weekly",
+                "biweekly",
                 "day_of_month",
                 "nth_weekday",
                 "nth_business_day",
                 "last_day",
                 "last_business_day",
-                "weekly",
-                "biweekly",
+                "bimonthly",
+                "quarterly",
+                "yearly",
             }:
                 rec["schedule_type"] = "day_of_month"
                 changed = True

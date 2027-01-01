@@ -110,9 +110,13 @@ export function openEditablePayslipModal({
     checked: Boolean(tpl.save_as_recurring),
     'data-payslip-save-recurring': '1',
   });
+  const _existingYmPayslip = Boolean(tr?.payslip_history?.[ymVal]?.net_cents);
+  const _existingYmSalaryTx = (Array.isArray(tr?.transactions) ? tr.transactions : []).some(
+    (tx) => tx && !tx.deleted_at && tx.kind === 'income' && String(tx.date || '').startsWith(ymVal) && tx.category === 'salary'
+  );
   const chkLogMonthTx = h('input', {
     type: 'checkbox',
-    checked: true,
+    checked: !(_existingYmPayslip || _existingYmSalaryTx),
     'data-payslip-log-tx': '1',
   });
 
@@ -147,7 +151,7 @@ export function openEditablePayslipModal({
     if (val.startsWith('nth_biz:')) {
       return {
         schedule_type: 'nth_business_day',
-        business_day_ordinal: Math.max(1, Math.min(5, safeInt(val.split(':')[1], 4))),
+        business_day_ordinal: Math.max(1, Math.min(22, safeInt(val.split(':')[1], 4))),
         day_of_month: Math.max(1, Math.min(31, safeInt(inFixedDay.value, 5))),
         weekend_adjust: selWkAdj.value || 'prev_business',
       };

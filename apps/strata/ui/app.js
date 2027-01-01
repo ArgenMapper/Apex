@@ -1317,6 +1317,72 @@ window.__strataRequestClose = function () {
 /* ==========================================================================
    3. CONEXIÓN CON BACKEND PYTHON (QWEBCHANNEL + HTTP FALLBACK)
    ========================================================================== */
+function _strataEscHtml(val) {
+  return String(val ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function _strataSafeCssColor(val, fallback = "#6889B5") {
+  const s = String(val ?? "").trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(s) || /^rgba?\([0-9.,\s%]+\)$/.test(s) || /^[a-zA-Z]{3,20}$/.test(s)) {
+    return s;
+  }
+  return fallback;
+}
+
+function _strataSanitizeHtml(rawHtml) {
+  const html = String(rawHtml ?? "");
+  if (!html) return "";
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const blocked = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "SVG", "MATH", "LINK", "META", "BASE"]);
+  const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_ELEMENT);
+  const toRemove = [];
+  let node = walker.nextNode();
+  while (node) {
+    if (blocked.has(node.tagName)) {
+      toRemove.push(node);
+    } else {
+      for (const attr of Array.from(node.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = String(attr.value || "").trim().toLowerCase();
+        if (name.startsWith("on") || name === "srcdoc") {
+          node.removeAttribute(attr.name);
+        } else if ((name === "href" || name === "src" || name === "xlink:href") && (val.startsWith("javascript:") || val.startsWith("vbscript:") || val.startsWith("data:text/html"))) {
+          node.removeAttribute(attr.name);
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+  for (const el of toRemove) el.remove();
+  return tpl.innerHTML;
+}
+
+if (typeof window !== "undefined" && typeof window.fetch === "function" && !window.__strataTokenFetchPatched) {
+  window.__strataTokenFetchPatched = true;
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const token = window.strataDesktop?.apiToken || "";
+    if (token) {
+      const urlStr = typeof input === "string" ? input : (input?.url || "");
+      const isLocalApi = urlStr.startsWith("/api/") || urlStr.startsWith(`${location.origin}/api/`);
+      if (isLocalApi) {
+        const nextInit = init ? { ...init } : {};
+        const hdrs = new Headers(nextInit.headers || (typeof input !== "string" && input?.headers) || undefined);
+        if (!hdrs.has("X-Strata-Token")) hdrs.set("X-Strata-Token", token);
+        nextInit.headers = hdrs;
+        return _origFetch(input, nextInit);
+      }
+    }
+    return _origFetch(input, init);
+  };
+}
+
 async function apiGet(url) {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`GET ${url} -> ${res.status}`);
@@ -1324,9 +1390,13 @@ async function apiGet(url) {
 }
 
 async function apiPost(url, body = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (window.strataDesktop?.apiToken) {
+    headers["X-Strata-Token"] = window.strataDesktop.apiToken;
+  }
   const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(body)
   });
   return await res.json();
@@ -1473,6 +1543,11 @@ async function bootApplication() {
     console.error("Error al iniciar estado:", err);
   } finally {
     initEventListeners();
+    if (window.strataDesktop?.aegisStrataPrefs && typeof window.__aegisApplyStrataPrefs === "function") {
+      try {
+        window.__aegisApplyStrataPrefs({ ...window.strataDesktop.aegisStrataPrefs, _fromBoot: true });
+      } catch (_err) {}
+    }
     renderAll(true);
     if (state.config.show_home_on_startup !== false && !state.meta.openedFromCli) {
       openHomeScreen(false);
@@ -4781,10 +4856,10 @@ function renderMarginNotes(focusNoteId = null) {
 
     card.innerHTML = `
       <div class="nc-head">
-        <span class="nc-layer" title="Ir al párrafo anclado">${layer.name}</span>
+        <span class="nc-layer" title="Ir al párrafo anclado">${_strataEscHtml(layer.name)}</span>
         <button class="icon-btn btn-del-note" title="Eliminar nota"><i class="ic" data-i="x"></i></button>
       </div>
-      ${ann.quote ? `<div class="nc-quote">«${ann.quote}»</div>` : ""}
+      ${ann.quote ? `<div class="nc-quote">«${_strataEscHtml(ann.quote)}»</div>` : ""}
       <div class="nc-body" contenteditable="true" spellcheck="true"></div>
     `;
     injectIcons(card);
@@ -4852,7 +4927,7 @@ function renderParallelPane() {
   document.getElementById("parallel-title").textContent = layer.name;
 
   if (document.activeElement !== editor) {
-    editor.innerHTML = layer.overlay_html || "<p><br></p>";
+    editor.innerHTML = _strataSanitizeHtml(layer.overlay_html || "<p><br></p>");
     syncFichaHighlights(editor, false);
   }
 }
@@ -4914,12 +4989,12 @@ function renderWikiPanel() {
 
     row.innerHTML = `
       <div class="fr-avatar">
-        ${ficha.image ? `<img alt="" />` : `<span>${initial}</span>`}
+        ${ficha.image ? `<img alt="" />` : `<span>${_strataEscHtml(initial)}</span>`}
       </div>
       <div class="fr-main">
         <div class="fr-top">
           <span class="fr-name"></span>
-          <span class="pill" style="--pill-color:${ficha.color || "#6889B5"}"></span>
+          <span class="pill" style="--pill-color:${_strataSafeCssColor(ficha.color, "#6889B5")}"></span>
         </div>
         <div class="fr-desc"></div>
         ${props.length ? `<div class="fr-props"></div>` : ""}
@@ -5003,7 +5078,7 @@ function renderLayersPanel() {
           <i class="ic" data-i="grip"></i>
         </span>
         <span class="lr-swatch"></span>
-        <span class="lr-name">${layer.name}</span>
+        <span class="lr-name">${_strataEscHtml(layer.name)}</span>
         ${layer.is_base ? `<span class="lr-base-tag">Base</span>` : ""}
         <div class="lr-actions">
           ${
@@ -5019,7 +5094,7 @@ function renderLayersPanel() {
         </div>
       </div>
       <div class="lr-meta">
-        <span class="lr-desc">${layer.description || (layer.is_base ? "Manuscrito principal" : "Capa de anotaciones")}</span>
+        <span class="lr-desc">${_strataEscHtml(layer.description || (layer.is_base ? "Manuscrito principal" : "Capa de anotaciones"))}</span>
         ${!layer.is_base ? `<span class="lr-notes-badge">${notesCount} nota${notesCount === 1 ? "" : "s"}</span>` : ""}
         ${
           !layer.is_base
@@ -5204,7 +5279,7 @@ function renderScrapsDrawer() {
     card.innerHTML = `
       <div class="sc-text"></div>
       <div class="sc-foot">
-        <span>${sc.time || ""} · ${sc.source_layer || "Manuscrito"}</span>
+        <span>${_strataEscHtml(sc.time || "")} · ${_strataEscHtml(sc.source_layer || "Manuscrito")}</span>
         <button class="icon-btn btn-insert-scrap" title="Insertar en el cursor"><i class="ic" data-i="reply"></i></button>
         <button class="icon-btn btn-del-scrap" title="Eliminar recorte"><i class="ic" data-i="trash"></i></button>
       </div>

@@ -8,6 +8,7 @@ import Motion from './core/motion.js';
 import { lucideIcon } from './components/capsule-list.js';
 import { initLottieEngine, lottieIcon, pruneDetachedLottieIcons, resolveLottieKeyForSemanticIcon } from './components/lottie-icon.js';
 import { installSafeSelectEngine } from './components/safe-select.js';
+import { hydrateArHolidaysList } from './modules/finances/calendar-math.js';
 import { renderBentoHub } from './modules/hub-bento.js';
 import { initUsageTracker, notifyUsageModuleChanged } from './core/usage-tracker.js';
 import { openContactsDrawer } from './components/contacts-drawer.js';
@@ -74,6 +75,7 @@ import {
   isModuleEnabled,
   isProMode,
   loadLastOpenedModule,
+  parseMoneyInputToCents,
   performRedo,
   performUndo,
   registerSuperApp,
@@ -1380,6 +1382,8 @@ export function navigateToSuperApp(appId, viewId = null, extraParams = {}) {
     navigateToView('missions', { ...mergedParams, campaignId: camp?.id }, { viewId: targetView.id });
   } else if (vType === 'codex-index') {
     const desiredPath = String(mergedParams.filePath || store.activeStrataProject?.file_path || '').trim();
+    const bindSeq = (window.__aegisWikiBindSeq = (window.__aegisWikiBindSeq || 0) + 1);
+    const expectedApp = _activeRoute?.appId || appId;
     const bindAndNavigate = async () => {
       try {
         const res = await dispatchAction('strata.wiki.bind', { file_path: desiredPath }, { recordUndo: false, silent: true });
@@ -1391,6 +1395,9 @@ export function navigateToSuperApp(appId, viewId = null, extraParams = {}) {
         if (res?.active_project) store.activeStrataProject = res.active_project;
         if (Array.isArray(res?.projects)) store.strataProjects = res.projects;
       } catch (_) {}
+      if (window.__aegisWikiBindSeq !== bindSeq || (_activeRoute?.appId && _activeRoute.appId !== expectedApp)) {
+        return;
+      }
       navigateToView(
         'codex-index',
         { viewMode: 'index', ...mergedParams, codexSlug: store.activeCodex?.slug || '' },
@@ -2425,21 +2432,9 @@ async function resolveCropSafeImageSrc(rawSrc) {
       return res.crop_data_url;
     }
   } catch (_err) {
-    // fallback a fetch local
+    // Sin fetch() para respetar CSP estricta connect-src 'none'
   }
-  try {
-    const resp = await fetch(src);
-    if (!resp.ok) return src;
-    const blob = await resp.blob();
-    return await new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(typeof reader.result === 'string' && reader.result.startsWith('data:image/') ? reader.result : src);
-      reader.onerror = () => resolve(src);
-      reader.readAsDataURL(blob);
-    });
-  } catch (_err) {
-    return src;
-  }
+  return src;
 }
 
 export function openProfileImageCropModal({
@@ -3465,25 +3460,25 @@ function openQuickAddHubModal() {
       if (/^t[:\s]/i.test(raw)) {
         const title = raw.replace(/^t[:\s]+/i, '').trim();
         if (!title) return;
-        await dispatchAction('task.create', { title, category: 'daily', difficulty: 'medium' });
+        await dispatchAction('task.create', { title, category: 'daily', difficulty: 'medium', attribute: 'discipline' });
         closeModal();
         showToast(t(`Tarea agregada: ${title}`, `Task added: ${title}`), 'success', 2000);
         return;
       }
       const isInc = raw.startsWith('+');
       const cleaned = raw.replace(/^[+-]\s*/, '');
-      const m = cleaned.match(/\$?\s*(\d+(?:[.,]\d{1,2})?)/);
+      const m = cleaned.match(/\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
       if (m) {
-        const cents = Math.round(parseFloat(m[1].replace(',', '.')) * 100);
+        const cents = parseMoneyInputToCents(m[1]);
         if (Number.isFinite(cents) && cents > 0) {
           const concept = cleaned.replace(m[0], '').trim() || (isInc ? t('Ingreso rápido', 'Quick income') : t('Gasto rápido', 'Quick expense'));
           const defAcc = (store.commandState?.treasury?.sub_accounts || [])[0]?.id || null;
-          await dispatchAction('treasury.tx.add', {
+          await dispatchAction('treasury.save_tx', {
             kind: isInc ? 'income' : 'expense',
             amount_cents: cents,
-            category: isInc ? 'Ingresos' : 'Otros',
+            category: isInc ? 'salary' : 'general',
             concept,
-            date: new Date().toISOString().slice(0, 10),
+            date: currentLocalDateStr(),
             account_id: defAcc,
           });
           closeModal();
@@ -3492,7 +3487,7 @@ function openQuickAddHubModal() {
         }
       }
       // Si no tiene monto, crear como tarea del día
-      await dispatchAction('task.create', { title: raw, category: 'daily', difficulty: 'medium' });
+      await dispatchAction('task.create', { title: raw, category: 'daily', difficulty: 'medium', attribute: 'discipline' });
       closeModal();
       showToast(t(`Tarea agregada: ${raw}`, `Task added: ${raw}`), 'success', 2000);
     } catch (err) {
@@ -5959,6 +5954,7 @@ async function bootApp() {
     const bootData = await initializeStore();
     if (Array.isArray(bootData?.ar_holidays)) {
       window.__aegisArHolidays = bootData.ar_holidays;
+      hydrateArHolidaysList(bootData.ar_holidays);
     }
     if (bootData?.sub_app_sessions && typeof bootData.sub_app_sessions === 'object') {
       store.subAppSessions = bootData.sub_app_sessions;
@@ -6377,6 +6373,5 @@ function initGlobalCustomSelectPopover() {
 }
 
 initGlobalShellZoomGuard();
-initGlobalCustomSelectPopover();
 initUsageTracker(() => store.activeSuperApp || 'hub');
 bootApp();

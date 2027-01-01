@@ -179,40 +179,37 @@ export function listRecurringDatesForYm(item, ym) {
 
   if (sched === 'weekly' || sched === 'biweekly') {
     const step = sched === 'biweekly' ? 14 : 7;
-    const monthStart = Date.parse(`${ym}-01T00:00:00`);
-    const monthEnd = Date.parse(`${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}T00:00:00`);
-    const stepMs = step * 86400000;
-    let curMs;
+    const monthStartDt = new Date(year, month - 1, 1);
+    const monthEndDt = new Date(year, month - 1, lastDay);
+    let curDt;
     if (sched === 'weekly' && item?.weekday !== undefined && item?.weekday !== null && !/^\d{4}-\d{2}-\d{2}$/.test(item?.start_date || '')) {
       const targetWd = Math.max(0, Math.min(6, safeInt(item.weekday, 0)));
-      const firstMon0 = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+      const firstMon0 = (monthStartDt.getDay() + 6) % 7;
       const offset = (targetWd - firstMon0 + 7) % 7;
-      curMs = monthStart + offset * 86400000;
+      curDt = new Date(year, month - 1, 1 + offset);
     } else {
       const anchorStr = /^\d{4}-\d{2}-\d{2}$/.test(item?.start_date || '') ? item.start_date : `${ym}-01`;
-      const anchorMs = Date.parse(`${anchorStr}T00:00:00`);
-      curMs = Number.isFinite(anchorMs) ? anchorMs : monthStart;
-      if (item?.weekday !== undefined && item?.weekday !== null && Number.isFinite(curMs)) {
+      const [ay, am, ad] = anchorStr.split('-').map(Number);
+      curDt = new Date(ay || year, (am || month) - 1, ad || 1);
+      if (item?.weekday !== undefined && item?.weekday !== null && !/^\d{4}-\d{2}-\d{2}$/.test(item?.start_date || '')) {
         const targetWd = Math.max(0, Math.min(6, safeInt(item.weekday, 0)));
-        const curDt = new Date(curMs);
         const curMon0 = (curDt.getDay() + 6) % 7;
         const diff = (targetWd - curMon0 + 7) % 7;
-        if (diff > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(item?.start_date || '')) {
-          curMs += diff * 86400000;
-        }
+        if (diff > 0) curDt.setDate(curDt.getDate() + diff);
       }
     }
-    if (curMs < monthStart) {
-      const jumps = Math.ceil((monthStart - curMs) / stepMs);
-      curMs += jumps * stepMs;
+    let guard = 0;
+    while (curDt < monthStartDt && guard < 2000) {
+      curDt.setDate(curDt.getDate() + step);
+      guard += 1;
     }
     const dates = [];
-    while (curMs <= monthEnd) {
-      if (curMs >= monthStart) {
-        const dt = new Date(curMs);
-        dates.push(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`);
+    while (curDt <= monthEndDt && guard < 2500) {
+      if (curDt >= monthStartDt) {
+        dates.push(`${curDt.getFullYear()}-${String(curDt.getMonth() + 1).padStart(2, '0')}-${String(curDt.getDate()).padStart(2, '0')}`);
       }
-      curMs += stepMs;
+      curDt.setDate(curDt.getDate() + step);
+      guard += 1;
     }
     return dates;
   }
@@ -392,6 +389,11 @@ export function resolveRecurringDateForYm(item, ym, customHolidays = null) {
   const parts = String(ym || '').split('-');
   const year = Number(parts[0]) || new Date().getFullYear();
   const month = Number(parts[1]) || (new Date().getMonth() + 1);
+  const ymKey = `${year}-${String(month).padStart(2, '0')}`;
+  const override = item?.month_overrides && typeof item.month_overrides === 'object' ? String(item.month_overrides[ymKey] || '').trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(override)) {
+    return override;
+  }
   const lastDay = new Date(year, month, 0).getDate();
 
   const rawSched = item?.schedule_type || item?.due_rule || item?.due_schedule_type;
@@ -503,11 +505,11 @@ export function formatRecurringScheduleLabel(item) {
     return isEn() ? `${ordText} ${wdName} of month` : `${ordText} ${wdName} del mes`;
   }
   if (sched === 'last_business_day') return trText('Último día hábil del mes', 'Last business day of month');
-  const wkAdj = item?.weekend_adjust || 'none';
+  const wkAdj = normalizeWeekendAdjust(item?.weekend_adjust);
   const adjSuffix =
-    wkAdj === 'prev_business'
+    wkAdj === 'prev_business_day'
       ? trText(' (hábil ant.)', ' (prev. biz day)')
-      : wkAdj === 'next_business'
+      : wkAdj === 'next_business_day'
         ? trText(' (hábil sig.)', ' (next biz day)')
         : '';
   if (sched === 'last_day') return `${trText('Último día del mes', 'Last day of month')}${adjSuffix}`;

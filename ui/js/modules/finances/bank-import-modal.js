@@ -671,11 +671,18 @@ export function openBankImportModal({ tr, subAccounts = [], formatMoney = format
           )
         ),
         h(
-          'span',
-          { class: 'apex-inline-hint' },
+          'label',
+          { style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', color: 'var(--text-secondary)', cursor: 'pointer' } },
+          h('input', {
+            type: 'checkbox',
+            checked: state.skipDuplicates ? 'checked' : undefined,
+            onChange: (ev) => {
+              state.skipDuplicates = Boolean(ev.target.checked);
+            },
+          }),
           trText(
-            'Los duplicados por fecha y monto se desmarcan automáticamente para proteger tu Libro Mayor.',
-            'Duplicates by date and amount are unchecked automatically to protect your ledger.'
+            'Omitir duplicados exactos (fecha, monto y concepto)',
+            'Skip exact duplicates (date, amount & concept)'
           )
         )
       );
@@ -701,6 +708,11 @@ export function openBankImportModal({ tr, subAccounts = [], formatMoney = format
             onChange: (ev) => {
               row.selected = Boolean(ev.target.checked);
               updateFooterState();
+              const selNodes = bodyRoot.querySelectorAll('.apex-import-summary-val');
+              if (selNodes && selNodes.length >= 3) {
+                const chosen = state.rows.filter((r) => r.selected);
+                selNodes[0].textContent = String(chosen.length);
+              }
             },
           });
           cb.checked = Boolean(row.selected);

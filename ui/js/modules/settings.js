@@ -44,6 +44,7 @@ import { showToast } from '../components/toast.js';
 
 const _selectedBackups = new Set();
 let _activeSettingsSection = 'appearance';
+const _settingsFoldOpenState = {};
 const _cloudUiDraft = {
   mode: 'login',
   name: '',
@@ -1006,7 +1007,7 @@ export async function exportTreasuryCsv() {
     const res = await dispatchAction(
       'treasury.export_csv',
       { filename: fname, rows, save_dialog: true },
-      { recordUndo: false, silent: true }
+      { recordUndo: false, silent: true, timeoutMs: 0 }
     );
     if (res?.cancelled) return;
     if (res?.saved) {
@@ -1071,6 +1072,9 @@ const SETTINGS_SECTION_ALIASES = {
 export function renderSettingsModule(container, tabParams = {}) {
   ensureSettingsVisualSyncListeners();
   if (tabParams && typeof tabParams.section === 'string') {
+    if (tabParams.section === 'strata' || tabParams.openStrata === true) {
+      _settingsFoldOpenState.strata_options = true;
+    }
     const mapped = SETTINGS_SECTION_ALIASES[tabParams.section];
     if (mapped) _activeSettingsSection = mapped;
   } else if (!SETTINGS_SECTION_ALIASES[_activeSettingsSection]) {
@@ -3524,7 +3528,8 @@ export function renderSettingsModule(container, tabParams = {}) {
     );
 
     const updateStrataPrefs = async (patch, toastMsg) => {
-      const nextPrefs = { ...strataPrefs, ...patch };
+      const latestBase = normalizeStrataPrefs(store.config?.strata_prefs || strataPrefs, getAppLanguage());
+      const nextPrefs = normalizeStrataPrefs({ ...latestBase, ...patch }, getAppLanguage());
       writeStrataLs('aegis_strata_ui_mode', nextPrefs.uiMode);
       writeStrataLs('aegis_strata_paper_mode', nextPrefs.paperMode);
       writeStrataLs('aegis_strata_spell_live', nextPrefs.liveSpell ? 'true' : 'false');
@@ -3534,12 +3539,13 @@ export function renderSettingsModule(container, tabParams = {}) {
       if (store.config && typeof store.config === 'object') {
         store.config = { ...store.config, strata_prefs: nextPrefs };
       }
+      _settingsFoldOpenState.strata_options = true;
       try {
         await dispatchAction('settings.update', { strata_prefs: nextPrefs }, { recordUndo: false });
         if (typeof window.__aegisApplyStrataPrefs === 'function') {
           window.__aegisApplyStrataPrefs(nextPrefs);
         }
-        renderSettingsModule(container, { ...tabParams, section: 'strata' });
+        renderSettingsModule(container, { ...tabParams, section: 'strata', openStrata: true });
         if (toastMsg) showToast(toastMsg, 'success', 1700);
       } catch (err) {
         showToast(err.message || t('No se pudieron guardar las preferencias de Strata.', 'Could not save Strata preferences.'), 'error');
@@ -4479,22 +4485,29 @@ export function renderSettingsModule(container, tabParams = {}) {
                 class: 'btn btn-sm',
                 'data-cloud-pull-btn': '1',
                 onClick: async (e) => {
-                  const ok = !shouldConfirmDeletes() || await confirmModal(
-                    t('¿Restaurar estado desde la nube? Se creará una copia local preventiva antes de sobrescribir.', 'Restore workspace from cloud? A safety local backup will be created first.')
-                  );
+                  const ok = !shouldConfirmDeletes() || await confirmModal({
+                    title: t('Restaurar desde la nube', 'Restore from cloud'),
+                    message: t('¿Restaurar estado desde la nube? Se creará una copia local preventiva antes de sobrescribir.', 'Restore workspace from cloud? A safety local backup will be created first.'),
+                    confirmLabel: t('Restaurar', 'Restore'),
+                    danger: true,
+                  });
                   if (!ok) return;
                   const btn = e.currentTarget;
                   btn.disabled = true;
                   try {
                     const pullRes = await dispatchAction('cloud.sync.pull', {}, { recordUndo: false });
                     if (pullRes?.requires_confirmation) {
-                      const confirmOverwrite = await confirmModal(
-                        pullRes?.sync?.message ||
+                      const confirmOverwrite = await confirmModal({
+                        title: t('Sobrescribir datos locales', 'Overwrite local data'),
+                        message:
+                          pullRes?.sync?.message ||
                           t(
                             'Tus datos locales son más recientes que la copia de la nube. ¿Confirmás sobrescribirlos? Se creará un respaldo pre_cloud_pull antes.',
                             'Your local data is newer than the cloud snapshot. Confirm overwrite? A pre_cloud_pull backup will be created first.'
-                          )
-                      );
+                          ),
+                        confirmLabel: t('Sobrescribir', 'Overwrite'),
+                        danger: true,
+                      });
                       if (!confirmOverwrite) return;
                       await dispatchAction('cloud.sync.pull', { force_overwrite: true }, { recordUndo: false });
                     }
@@ -5828,10 +5841,13 @@ export function renderSettingsModule(container, tabParams = {}) {
 
     const windowsDesktopPanel = buildWindowsDesktopPanel();
 
-    const buildFoldGroup = (title, subtitle, children, defaultOpen = false) =>
-      h(
+    const buildFoldGroup = (title, subtitle, children, defaultOpen = false, foldKey = '') => {
+      const isOpen = foldKey && Object.prototype.hasOwnProperty.call(_settingsFoldOpenState, foldKey)
+        ? Boolean(_settingsFoldOpenState[foldKey])
+        : Boolean(defaultOpen);
+      const det = h(
         'details',
-        { class: 'settings-u-fold', open: defaultOpen ? true : undefined },
+        { class: 'settings-u-fold', open: isOpen ? true : undefined },
         h(
           'summary',
           { class: 'settings-u-fold-summary' },
@@ -5845,6 +5861,13 @@ export function renderSettingsModule(container, tabParams = {}) {
         ),
         h('div', { class: 'settings-u-fold-body' }, ...children)
       );
+      if (foldKey) {
+        det.addEventListener('toggle', () => {
+          _settingsFoldOpenState[foldKey] = Boolean(det.open);
+        });
+      }
+      return det;
+    };
 
     let sectionNodes;
     if (_activeSettingsSection === 'general') {
@@ -5859,7 +5882,9 @@ export function renderSettingsModule(container, tabParams = {}) {
         buildFoldGroup(
           t('Opciones de Strata Studio', 'Strata Studio options'),
           t('Diseño del editor, tipografía y preferencias avanzadas de documentos .strata.', 'Editor layout, typography, and advanced .strata preferences.'),
-          [strataLayoutPanel, strataEditorPanel, ...strataExtendedPanels]
+          [strataLayoutPanel, strataEditorPanel, ...strataExtendedPanels],
+          Boolean(tabParams?.section === 'strata' || tabParams?.openStrata === true),
+          'strata_options'
         ),
       ];
     } else if (_activeSettingsSection === 'backups_data') {
@@ -5869,7 +5894,9 @@ export function renderSettingsModule(container, tabParams = {}) {
         buildFoldGroup(
           t('Historial de copias, auditoría y portabilidad', 'Backup history, audit & portability'),
           t('Snapshots anteriores, revisión de integridad y exportación CSV / JSON.', 'Previous snapshots, integrity audit, and CSV / JSON export.'),
-          [backupsPanel, buildDataAuditPanel({ onChanged: () => renderSettingsModule(container, tabParams) }), portabilityPanel]
+          [backupsPanel, buildDataAuditPanel({ onChanged: () => renderSettingsModule(container, tabParams) }), portabilityPanel],
+          false,
+          'backups_history'
         ),
       ];
     } else if (_activeSettingsSection === 'account') {
@@ -5886,7 +5913,9 @@ export function renderSettingsModule(container, tabParams = {}) {
         buildFoldGroup(
           t('Atajos de teclado e información del sistema', 'Keyboard shortcuts & system info'),
           t('Referencia rápida de atajos en Apex y Strata, más versión y diagnóstico.', 'Quick shortcut reference for Apex & Strata, plus version info.'),
-          [buildApexAboutAndHudPanel(), shortcutsHeroPanel, shortcutsAegisPanel, shortcutsStrataPanel]
+          [buildApexAboutAndHudPanel(), shortcutsHeroPanel, shortcutsAegisPanel, shortcutsStrataPanel],
+          false,
+          'system_shortcuts'
         ),
       ];
     } else {

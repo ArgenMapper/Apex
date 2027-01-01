@@ -27,9 +27,11 @@ export function computeTotalPendingMonthCommitmentsCents({
   subAccounts = [],
   resolveDueState = null,
 } = {}) {
+  const _nowDt = new Date();
+  const _localYm = `${_nowDt.getFullYear()}-${String(_nowDt.getMonth() + 1).padStart(2, '0')}`;
   const activeYm = /^\d{4}-\d{2}$/.test(String(ym || ''))
     ? String(ym)
-    : new Date().toISOString().slice(0, 7);
+    : _localYm;
 
   const safeTx = Array.isArray(transactions) ? transactions : [];
   const monthTx = safeTx.filter((t) => t && !t.deleted_at && String(t.date || '').startsWith(activeYm));
@@ -61,6 +63,9 @@ export function computeTotalPendingMonthCommitmentsCents({
 
   for (const ob of Array.isArray(obligations) ? obligations : []) {
     if (!ob || ob.deleted_at) continue;
+    const termYm = String(ob.terminated_after_ym || '').trim().slice(0, 7);
+    if (termYm && activeYm > termYm) continue;
+    if (Array.isArray(ob.skipped_months) && ob.skipped_months.includes(activeYm)) continue;
     const isOverdueOnce = Boolean(ob.is_overdue_once);
     const isPaid =
       (typeof resolveDueState === 'function' ? Boolean(resolveDueState(ob)?.isPaid) : false) ||
@@ -173,6 +178,10 @@ function parseAmountToCents(raw) {
     } else {
       normalized = normalized.replace(/,/g, '');
     }
+  } else if (normalized.includes('.')) {
+    if (/^\d{1,3}(?:\.\d{3})+$/.test(normalized)) {
+      normalized = normalized.replace(/\./g, '');
+    }
   }
   const num = Number(normalized);
   if (!Number.isFinite(num) || num <= 0) return 0;
@@ -195,7 +204,9 @@ function isoFromDateObj(dt) {
 }
 
 function resolveDueIsoInMonth(dueDay, ymStr) {
-  const safeYm = /^\d{4}-\d{2}$/.test(String(ymStr || '')) ? String(ymStr) : new Date().toISOString().slice(0, 7);
+  const _nowR = new Date();
+  const _localYmR = `${_nowR.getFullYear()}-${String(_nowR.getMonth() + 1).padStart(2, '0')}`;
+  const safeYm = /^\d{4}-\d{2}$/.test(String(ymStr || '')) ? String(ymStr) : _localYmR;
   const [yy, mm] = safeYm.split('-').map((n) => Number(n));
   const maxDay = new Date(yy, mm, 0).getDate();
   const dd = Math.max(1, Math.min(maxDay, safeInt(dueDay, 10)));
@@ -349,41 +360,52 @@ export function computeCycleSafeCapWindow({
 
   for (const ob of oblList) {
     if (!ob || ob.deleted_at) continue;
+    const obYms = startYm !== endYm ? [startYm, endYm] : [startYm];
     const isOverdueOnce = Boolean(ob.is_overdue_once);
-    const isPaid =
-      (typeof resolveDueState === 'function' ? Boolean(resolveDueState(ob, now)?.isPaid) : false) ||
-      String(ob.paid_ym || '') === startYm ||
-      (isOverdueOnce && ob.status === 'paid') ||
-      (ob.status === 'paid' && !ob.paid_ym) ||
-      matchedOblIds.has(String(ob.id));
-    if (isPaid) continue;
     const amt = Math.max(0, safeInt(ob.amount_cents, 0));
     if (amt <= 0) continue;
-    const dueIso = resolveDueIsoInMonth(safeInt(ob.due_day, 10), startYm);
-    if (isOverdueOnce || dueIso <= endIso || cycleMode === 'end_of_month') {
-      cycleOblCents += amt;
-    }
-    const catLow = String(ob.category || '').toLowerCase();
-    const cardKey = String(ob.card_id || (creditCardAccIds.has(String(ob.account_id || '')) ? ob.account_id : '') || '');
-    if (cardKey && (catLow.includes('tarjeta') || catLow.includes('card') || creditCardAccIds.has(cardKey) || Boolean(ob.card_id))) {
-      cardStatementKeys.add(`${cardKey}::${startYm}`);
+    let countedForOb = false;
+    for (const ymKey of obYms) {
+      const termYm = String(ob.terminated_after_ym || '').trim().slice(0, 7);
+      if (termYm && ymKey > termYm) continue;
+      if (Array.isArray(ob.skipped_months) && ob.skipped_months.includes(ymKey)) continue;
+      const isPaid =
+        (typeof resolveDueState === 'function' ? Boolean(resolveDueState(ob, now, ymKey)?.isPaid) : false) ||
+        String(ob.paid_ym || '') === ymKey ||
+        (isOverdueOnce && ob.status === 'paid') ||
+        (ob.status === 'paid' && !ob.paid_ym) ||
+        (ymKey === startYm && matchedOblIds.has(String(ob.id)));
+      if (isPaid) continue;
+      const dueIso = resolveDueIsoInMonth(safeInt(ob.due_day, 10), ymKey);
+      if (isOverdueOnce || (dueIso <= endIso && (ymKey === startYm || dueIso >= startIso)) || cycleMode === 'end_of_month') {
+        if (!countedForOb) {
+          cycleOblCents += amt;
+          countedForOb = true;
+        }
+      }
+      const catLow = String(ob.category || '').toLowerCase();
+      const cardKey = String(ob.card_id || (creditCardAccIds.has(String(ob.account_id || '')) ? ob.account_id : '') || '');
+      if (cardKey && (catLow.includes('tarjeta') || catLow.includes('card') || creditCardAccIds.has(cardKey) || Boolean(ob.card_id))) {
+        cardStatementKeys.add(`${cardKey}::${ymKey}`);
+      }
     }
   }
 
   let cycleRecExpCents = 0;
   for (const rec of recList) {
-    if (!rec || rec.deleted_at || rec.kind === 'income') continue;
+    if (!rec || rec.deleted_at || rec.active === false || rec.kind === 'income') continue;
     const amt = Math.max(0, safeInt(rec.amount_cents, 0));
     if (amt <= 0) continue;
     const skippedSet = new Set(Array.isArray(rec.skipped_dates) ? rec.skipped_dates : []);
     for (const ymKey of ymsInWindow) {
       const dates = listRecurringDatesForYm(rec, ymKey);
       for (const dt of dates) {
-        if (dt < startIso || dt > endIso) continue;
+        if (dt > endIso) continue;
         if (skippedSet.has(dt)) continue;
         if (matchedRecDates.has(`${rec.id}::${dt}`)) continue;
         if (dates.length === 1 && matchedRecIdsByYm.has(`${rec.id}::${ymKey}`)) continue;
         if (rec.last_applied_date === dt || (dates.length === 1 && rec.last_applied_month === ymKey)) continue;
+        if (dt < startIso && ymKey !== startYm) continue;
         cycleRecExpCents += amt;
       }
     }
@@ -410,7 +432,8 @@ export function computeCycleSafeCapWindow({
   for (const ln of loanList) {
     if (!ln || ln.deleted_at || ln.status === 'paid_off') continue;
     const isFlex = Boolean(ln.flexible_no_installments) || ln.amortization_system === 'flexible' || safeInt(ln.total_installments, 0) === 0;
-    if (isFlex || safeInt(ln.remaining_installments, 0) <= 0) continue;
+    const remLn = safeInt(ln.remaining_installments ?? ln.cuotas_restantes, 0);
+    if (isFlex || remLn <= 0) continue;
     if (matchedLoanIds.has(String(ln.id)) || String(ln.last_paid_ym || '') === startYm) continue;
     cycleLoanCents += Math.max(0, safeInt(ln.monthly_payment_cents ?? ln.monthly_installment_cents ?? ln.installment_cents ?? ln.cuota_cents, 0));
   }
@@ -714,9 +737,15 @@ export function buildPaydayMismatchAlert({ tr, obligations = [], cards = [], now
   if (today >= effPayday) return null;
 
   const mismatches = [];
+  const curYmAlert = `${year}-${String(month + 1).padStart(2, '0')}`;
   (obligations || []).forEach((ob) => {
-    if (!ob || ob.done || ob.paid || ob.status === 'paid') return;
-    const dueDay = Number(ob.due_day || 0);
+    if (!ob || ob.deleted_at || ob.done || ob.paid) return;
+    if (ob.status === 'paid' && (!ob.paid_ym || ob.paid_ym === curYmAlert)) return;
+    if (Array.isArray(ob.skipped_months) && ob.skipped_months.includes(curYmAlert)) return;
+    const termYm = String(ob.terminated_after_ym || '').trim().slice(0, 7);
+    if (termYm && curYmAlert > termYm) return;
+    const dueIso = resolveObligationDueDateForYm(ob, curYmAlert);
+    const dueDay = Number((dueIso || '').slice(8, 10) || ob.due_day || 0);
     if (dueDay >= today && dueDay < effPayday) {
       mismatches.push({
         label: String(ob.title || ob.name || trText('Servicio / Factura', 'Bill')),

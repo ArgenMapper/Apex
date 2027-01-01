@@ -203,8 +203,10 @@ export function buildDollarHub({
     for (const row of Array.isArray(_dollarCache.monthlyHistory) ? _dollarCache.monthlyHistory : []) {
       if (row?.ym) mergedHistMap.set(row.ym, { ...(mergedHistMap.get(row.ym) || {}), ...row });
     }
-    const curYm = String(anchorYm || new Date().toISOString().slice(0, 7));
-    if (vBlue > 0 || vMep > 0 || vOficial > 0) {
+    const _nowD = new Date();
+    const wallYm = `${_nowD.getFullYear()}-${String(_nowD.getMonth() + 1).padStart(2, '0')}`;
+    const curYm = String(anchorYm || wallYm);
+    if (curYm === wallYm && (vBlue > 0 || vMep > 0 || vOficial > 0)) {
       mergedHistMap.set(curYm, {
         ...(mergedHistMap.get(curYm) || {}),
         ym: curYm,

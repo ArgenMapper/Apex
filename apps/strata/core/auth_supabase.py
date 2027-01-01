@@ -123,6 +123,8 @@ class SupabaseAuthProvider(AuthProvider):
         return self.path.parent / ('supabase_avatar_' + hashlib.sha256(user_id.encode()).hexdigest() + '.json')
 
     def _refresh_session(self, session):
+        if not isinstance(session, dict) or not session.get("refresh_token"):
+            raise ValueError("Sesión sin refresh_token.")
         refreshed = self._request('/token?grant_type=refresh_token', {'refresh_token': session['refresh_token']})
         self._save(refreshed)
         return refreshed
@@ -353,13 +355,18 @@ class SupabaseAuthProvider(AuthProvider):
                 self.end_headers()
                 self.wfile.write(resp)
 
+        httpd = None
         try:
             httpd = HTTPServer(("127.0.0.1", 3000), _RecoveryBridgeHandler)
+        except OSError:
+            try:
+                httpd = HTTPServer(("127.0.0.1", 0), _RecoveryBridgeHandler)
+            except OSError:
+                httpd = None
+        if httpd is not None:
             self._recovery_httpd = httpd
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
             threading.Timer(600.0, self._stop_recovery_listener).start()
-        except OSError:
-            pass
 
     def recover_password(self, email):
         clean_email = email.strip()
@@ -388,7 +395,11 @@ class SupabaseAuthProvider(AuthProvider):
             delete_secret(self.path)
             session = None
             captured = self._recovery_otps.pop(clean_otp, None)
-            if captured and captured.get("expires", 0) >= time.time():
+            if (
+                captured
+                and captured.get("expires", 0) >= time.time()
+                and captured.get("email") == clean_email.lower()
+            ):
                 if captured.get("access_token"):
                     session = {
                         "access_token": captured["access_token"],

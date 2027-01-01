@@ -146,6 +146,13 @@ def save_poster_bytes_compressed(
 def _download_single_poster(url: str, dest_path: Path, *, timeout: float = 8.0) -> bool:
     if not _is_safe_public_poster_url(url):
         return False
+
+    class _SafePosterRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers_r, newurl):
+            if not _is_safe_public_poster_url(newurl):
+                raise urllib.error.URLError("Unsafe poster redirect blocked")
+            return super().redirect_request(req, fp, code, msg, headers_r, newurl)
+
     req = urllib.request.Request(
         url,
         method="GET",
@@ -155,7 +162,8 @@ def _download_single_poster(url: str, dest_path: Path, *, timeout: float = 8.0) 
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=float(timeout)) as resp:
+        opener = urllib.request.build_opener(_SafePosterRedirectHandler())
+        with opener.open(req, timeout=float(timeout)) as resp:
             if resp.status and resp.status >= 400:
                 return False
             raw = resp.read(MAX_POSTER_DOWNLOAD_BYTES + 1)

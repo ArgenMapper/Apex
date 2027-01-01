@@ -519,13 +519,24 @@ def delete_recent_project_from_disk(file_path: str) -> list[dict]:
         target = Path(file_path).resolve()
     except Exception:
         return get_recent_projects()
+    cfg_before = load_config()
+    recent_resolved = set()
+    for rp in (cfg_before.get("recent_files") or []):
+        try:
+            recent_resolved.add(str(Path(rp).resolve()))
+        except Exception:
+            pass
+    was_recent = str(target) in recent_resolved
     remove_recent_project(str(target))
-    # Evitar borrar el archivo activo en curso si es el único archivo por defecto
+    # Evitar borrar archivos fuera de PROJECTS_DIR/recientes o el archivo activo en curso
     try:
         current_resolved = Path(store.current_path).resolve() if store.current_path else None
+        in_projects_dir = target.is_relative_to(PROJECTS_DIR.resolve())
         if (
             target.exists()
             and target.is_file()
+            and target.suffix.lower() in {".strata", ".json"}
+            and (in_projects_dir or was_recent)
             and target != DEFAULT_DATA_FILE.resolve()
             and (current_resolved is None or target != current_resolved)
         ):

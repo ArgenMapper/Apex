@@ -264,13 +264,15 @@ export function buildLiquidityRunwayBiChart({
 } = {}) {
   const ct = getActiveChartTheme();
   const totalReserve = Math.max(0, liquidityCents) + Math.max(0, portfolioCents);
-  const burn = Math.max(100, avgMonthlyExpCents);
-  const runwayMonths = totalReserve / burn;
+  const hasRealBurn = avgMonthlyExpCents > 0;
+  const burn = hasRealBurn ? avgMonthlyExpCents : 0;
+  const runwayMonths = hasRealBurn ? totalReserve / burn : null;
+  const runwayLabel = runwayMonths !== null ? `${runwayMonths.toFixed(1)} ${trText('meses', 'mo')}` : trText('Sin gastos', 'No spend');
 
   const pts = [];
   for (let m = 0; m <= 6; m += 1) {
-    const remCash = Math.max(0, liquidityCents - burn * m);
-    const remTotal = Math.max(0, totalReserve - burn * m);
+    const remCash = hasRealBurn ? Math.max(0, liquidityCents - burn * m) : Math.max(0, liquidityCents);
+    const remTotal = hasRealBurn ? Math.max(0, totalReserve - burn * m) : totalReserve;
     pts.push({ label: m === 0 ? trText('Hoy', 'Now') : `+${m}m`, remCash, remTotal });
   }
 
@@ -309,10 +311,15 @@ export function buildLiquidityRunwayBiChart({
               'Mide cuántos meses cubrirías con liquidez e inversiones usando tu gasto mensual estructural/histórico real (independiente de proyecciones temporales de fin de mes).',
               'Measures how many months your reserve and investments cover using real structural/historical monthly spend.'
             ),
-            formula: trText(
-              `(Liquidez ${formatMoney(liquidityCents)} + Portafolio ${formatMoney(portfolioCents)}) ÷ Gasto mensual base (${formatMoney(burn)}/mes) = ${runwayMonths.toFixed(1)} meses.`,
-              `(Cash + Investments) ÷ Base Monthly Spend = ${runwayMonths.toFixed(1)} months.`
-            ),
+            formula: hasRealBurn
+              ? trText(
+                  `(Liquidez ${formatMoney(liquidityCents)} + Portafolio ${formatMoney(portfolioCents)}) ÷ Gasto mensual base (${formatMoney(burn)}/mes) = ${runwayMonths.toFixed(1)} meses.`,
+                  `(Cash + Investments) ÷ Base Monthly Spend = ${runwayMonths.toFixed(1)} months.`
+                )
+              : trText(
+                  'Todavía no hay gastos mensuales registrados para estimar la autonomía.',
+                  'No monthly expenses recorded yet to estimate runway.'
+                ),
           })
         ),
         h(
@@ -324,7 +331,7 @@ export function buildLiquidityRunwayBiChart({
       h(
         'div',
         { class: 'fin-chart-legend' },
-        h('span', { class: runwayMonths >= 3 ? 'tag tag-emerald' : runwayMonths >= 1.5 ? 'tag tag-amber' : 'tag tag-red', style: { fontSize: '10.5px' } }, `${runwayMonths.toFixed(1)} ${trText('meses', 'mo')}`),
+        h('span', { class: runwayMonths === null ? 'tag' : runwayMonths >= 3 ? 'tag tag-emerald' : runwayMonths >= 1.5 ? 'tag tag-amber' : 'tag tag-red', style: { fontSize: '10.5px' } }, runwayLabel),
         buildBiExpandBtn(titleText, () =>
           h(
             'div',
@@ -379,6 +386,7 @@ export function buildWealthCompositionBiChart({ breakdown, formatMoney } = {}) {
     { name: trText('Portafolio', 'Portfolio'), val: Math.max(0, b.portfolioCents), color: '#38BDF8' },
     { name: trText('Consumibles', 'Consumables'), val: Math.max(0, b.consumablesCents), color: '#F5B544' },
     { name: trText('Colección', 'Collection'), val: Math.max(0, b.collectionCents), color: '#A78BFA' },
+    { name: trText('Ropa / Calzado', 'Clothing'), val: Math.max(0, b.clothingCents || 0), color: '#F472B6' },
     { name: trText('Bienes Durables', 'Durables'), val: Math.max(0, b.durablesCents), color: '#2DD4BF' },
     { name: trText('Deudas (−)', 'Debts (−)'), val: -Math.max(0, b.debtsCents), color: '#FB7185' },
   ];
@@ -481,7 +489,10 @@ export function computeBiSolvencyClient({ tr, anchorYm, breakdown } = {}) {
   let pendingObligationsCents = 0;
   const paidOblNames = new Set();
   for (const ob of Array.isArray(tr?.obligations) ? tr.obligations : []) {
-    if (!ob) continue;
+    if (!ob || ob.deleted_at) continue;
+    const termYm = String(ob.terminated_after_ym || '').trim().slice(0, 7);
+    if (termYm && ym > termYm) continue;
+    if (Array.isArray(ob.skipped_months) && ob.skipped_months.includes(ym)) continue;
     const st = String(ob.status || 'pending').toLowerCase();
     const paidYm = String(ob.paid_ym || '');
     const isPaid = st === 'paid' && (!paidYm || paidYm === ym);
@@ -489,13 +500,13 @@ export function computeBiSolvencyClient({ tr, anchorYm, breakdown } = {}) {
       paidOblNames.add(String(ob.name || '').trim().toLowerCase());
       continue;
     }
-    if (st !== 'paid') {
-      pendingObligationsCents += Math.max(0, safeInt(ob.amount_cents, 0));
-    }
+    pendingObligationsCents += Math.max(0, safeInt(ob.amount_cents, 0));
   }
   const activeTxs = (Array.isArray(tr?.transactions) ? tr.transactions : []).filter((t) => t && !t.deleted_at);
   for (const rec of Array.isArray(tr?.recurring_items) ? tr.recurring_items : []) {
-    if (!rec || rec.kind !== 'expense') continue;
+    if (!rec || rec.deleted_at || rec.active === false || rec.kind !== 'expense') continue;
+    const rSkips = Array.isArray(rec.skipped_dates) ? rec.skipped_dates : [];
+    if (rSkips.some((d) => String(d || '').startsWith(ym))) continue;
     const rtitle = String(rec.title || '').trim().toLowerCase();
     if (rtitle && paidOblNames.has(rtitle)) continue;
     const logged = activeTxs.some(
@@ -510,8 +521,9 @@ export function computeBiSolvencyClient({ tr, anchorYm, breakdown } = {}) {
   const netRealFinancialWorthCents = liquidityCents + portfolioCents - totalLiabilitiesCents;
   const consumablesCents = Math.max(0, safeInt(b.consumablesCents, 0));
   const collectionCents = Math.max(0, safeInt(b.collectionCents, 0));
+  const clothingCents = Math.max(0, safeInt(b.clothingCents, 0));
   const durablesCents = Math.max(0, safeInt(b.durablesCents, 0));
-  const physicalTotalCents = consumablesCents + collectionCents + durablesCents;
+  const physicalTotalCents = consumablesCents + collectionCents + clothingCents + durablesCents;
   const totalRealWorthCents = netRealFinancialWorthCents + physicalTotalCents;
 
   let pctOfLiquidity = 0;

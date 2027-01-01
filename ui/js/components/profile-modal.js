@@ -4,6 +4,7 @@
 
 import { clear, h, iconSvg, medalSvg, sanitizeUrl } from '../dom.js';
 import {
+  callOpenSubApp,
   callPickAndSaveMedia,
   callSaveMediaFile,
   resolveMediaSrc,
@@ -1517,7 +1518,7 @@ export function openOperatorEditModal(options = {}) {
                     class: 'btn btn-sm',
                     onClick: () => {
                       closeModal();
-                      dispatchAction('app.open_sub_app', { id: 'strata' }, { recordUndo: false });
+                      void callOpenSubApp('strata').catch(() => {});
                     },
                   },
                   t('Abrir Strata para colaborar', 'Open Strata to collaborate')
@@ -1661,7 +1662,7 @@ export function openOperatorEditModal(options = {}) {
                             class: 'btn btn-sm',
                             onClick: () => {
                               closeModal();
-                              dispatchAction('app.open_sub_app', { id: 'strata' }, { recordUndo: false });
+                              void callOpenSubApp('strata').catch(() => {});
                             },
                           },
                           t('Abrir Strata', 'Open Strata')

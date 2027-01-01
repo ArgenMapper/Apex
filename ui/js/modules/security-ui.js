@@ -64,7 +64,7 @@ export function showRecoveryKeyOnceModal(recoveryKey) {
       'data-sec-export-recovery': '1',
       onClick: async () => {
         try {
-          const res = await dispatchAction('security.recovery.export_txt', { recovery_key: recoveryKey }, { recordUndo: false });
+          const res = await dispatchAction('security.recovery.export_txt', { recovery_key: recoveryKey }, { recordUndo: false, timeoutMs: 0 });
           if (!res?.canceled) {
             showToast(t('Clave guardada en archivo .txt.', 'Recovery key saved to .txt file.'), 'success', 2500);
           }

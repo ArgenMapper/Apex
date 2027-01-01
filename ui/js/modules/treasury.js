@@ -4511,8 +4511,12 @@ function buildCreditCardsControlSection(tr, subAccounts, accountBalances) {
             const nowCc = new Date();
             const curYmCc = todayIsoDate().slice(0, 7);
             const prevYmCc = addMonthsToYm(curYmCc, -1);
-            const closingIsoCur = `${curYmCc}-${String(Math.min(28, cDay)).padStart(2, '0')}`;
-            const closingIsoPrev = `${prevYmCc}-${String(Math.min(28, cDay)).padStart(2, '0')}`;
+            const [curYCc, curMCc] = curYmCc.split('-').map(Number);
+            const [prevYCc, prevMCc] = prevYmCc.split('-').map(Number);
+            const curMaxDayCc = new Date(curYCc || nowCc.getFullYear(), curMCc || (nowCc.getMonth() + 1), 0).getDate();
+            const prevMaxDayCc = new Date(prevYCc || nowCc.getFullYear(), prevMCc || nowCc.getMonth(), 0).getDate();
+            const closingIsoCur = `${curYmCc}-${String(Math.min(curMaxDayCc, cDay)).padStart(2, '0')}`;
+            const closingIsoPrev = `${prevYmCc}-${String(Math.min(prevMaxDayCc, cDay)).padStart(2, '0')}`;
             const ccTxs = (Array.isArray(tr?.transactions) ? tr.transactions : []).filter(
               (t) => !t.deleted_at && t.kind === 'expense' && extractTxAccount(t, subAccounts).account === cc.id
             );
@@ -4523,7 +4527,12 @@ function buildCreditCardsControlSection(tr, subAccounts, accountBalances) {
               .filter((t) => String(t.date || '') > closingIsoCur)
               .reduce((s, t) => s + safeInt(t.amount_cents, 0), 0);
             const ccInsts = (Array.isArray(tr?.installments) ? tr.installments : []).filter(
-              (inst) => inst.account_id === cc.id && safeInt(inst.paid_cuotas, 0) < Math.max(1, safeInt(inst.total_cuotas, 1))
+              (inst) =>
+                inst &&
+                !inst.deleted_at &&
+                inst.account_id === cc.id &&
+                (!inst.start_ym || String(inst.start_ym).slice(0, 7) <= curYmCc) &&
+                safeInt(inst.paid_cuotas, 0) < Math.max(1, safeInt(inst.total_cuotas, 1))
             );
             const ccInstCur = ccInsts.reduce((s, i) => s + safeInt(i.cuota_cents, 0), 0);
             const ccInstNext = ccInsts
@@ -10557,7 +10566,7 @@ function renderInvestmentsPortfolioSection(tr, subAccounts, allInvestments, scop
                             link_wallet_balance: isLinkedWallet,
                           });
                           if (isLinkedWallet && accObj) {
-                            await dispatchAction('treasury.account.save', {
+                            await dispatchAction('account.save', {
                               id: accObj.id,
                               name: accObj.name,
                               yield_enabled: true,
@@ -13837,7 +13846,7 @@ function buildLedgerSection(tr, accountScopedTx, subAccounts, container, { quick
                   const nowD = new Date();
                   const todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
                   try {
-                    await dispatchAction('treasury.add_tx', {
+                    await dispatchAction('treasury.save_tx', {
                       kind: tx.kind || 'expense',
                       amount_cents: Math.abs(safeInt(tx.amount_cents, 0)),
                       concept: String(tx.concept || cleanConcept || '').trim(),
@@ -14295,8 +14304,13 @@ function resolveObligationCatMeta(itemOrCat) {
   return exact || OBLIGATION_CATS.find((c) => c.id === 'servicio');
 }
 
-function resolveObligationDueState(item, nowDate = new Date()) {
-  const currentYm = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
+function resolveObligationDueState(item, nowDate = new Date(), anchorYmOverride = '') {
+  const wallYm = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
+  const currentYm = /^\d{4}-\d{2}$/.test(String(anchorYmOverride || '')) ? String(anchorYmOverride) : wallYm;
+  const skippedList = Array.isArray(item?.skipped_months) ? item.skipped_months : [];
+  if (skippedList.includes(currentYm)) {
+    return { isPaid: true, skipped: true, state: 'skipped', daysDiff: 99, dueDateStr: `${currentYm}-01` };
+  }
   const isPaid = item.status === 'paid' && (item.is_overdue_once || !item.paid_ym || item.paid_ym === currentYm);
   const customHols = Array.isArray(store.commandState?.treasury?.custom_holidays) ? store.commandState.treasury.custom_holidays : [];
   const hasExplicitRule = Boolean(item.due_rule || item.due_schedule_type);
@@ -18708,6 +18722,7 @@ function buildFinanceBentoDashboard({
         subAccounts,
         classifiedIncome: resolvedClassified,
         alreadyPaidCents: scopedMonthExpense,
+        initialPendingToPayCents: pendingOblsSheetCents,
         walletsBalanceCents: scopedLiquidityCents,
         resolveCatMeta: (ob) => {
           const cm = resolveObligationCatMeta(ob);
@@ -19424,8 +19439,13 @@ export function renderTreasuryModule(container, tabParams = {}) {
       }
     }
 
-    const totalOpeningCents = subAccounts.reduce((s, a) => s + safeInt(a.initial_cents, 0), 0);
-    const totalBalance = Object.values(accountBalances).reduce((s, v) => s + v, 0);
+    const _fxRefRate = Number(tr?.usd_rate || _marketState?.quotes?.mep?.venta || _marketState?.quotes?.blue?.venta || 1000) || 1000;
+    const _liquidAccounts = subAccounts.filter((a) => a && !a.archived && !a.is_credit_card);
+    const _toArsCents = (amtC, acc) => (String(acc?.currency || 'ARS').toUpperCase() === 'USD' ? Math.round(amtC * _fxRefRate) : amtC);
+    const totalOpeningCents = _liquidAccounts.reduce((s, a) => s + _toArsCents(safeInt(a.initial_cents, 0), a), 0);
+    const totalBalance = _liquidAccounts.length > 0
+      ? _liquidAccounts.reduce((s, a) => s + _toArsCents(safeInt(accountBalances[a.id], 0), a), 0)
+      : Object.values(accountBalances).reduce((s, v) => s + v, 0);
 
     const accountScopedTx =
       _selectedAccountFilter === 'all'

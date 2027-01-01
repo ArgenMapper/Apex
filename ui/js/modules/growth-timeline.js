@@ -474,8 +474,9 @@ export function renderGrowthTimeline(container, { onModeSwitch, onRefresh } = {}
                 ? growthCalendarSharedState.projectFilter
                 : null,
           });
-          if (created?.id) {
-            growthCalendarSharedState.selectedTaskId = created.id;
+          const newTaskId = created?.task?.id || created?.id;
+          if (newTaskId) {
+            growthCalendarSharedState.selectedTaskId = newTaskId;
           }
           showToast(tr('Tarea creada en el Timeline.', 'Task created on Timeline.'), 'success', 1600);
           rerender();
@@ -808,8 +809,9 @@ export function renderGrowthTimeline(container, { onModeSwitch, onRefresh } = {}
             progress: 0,
             campaign_id: group.id === '__none__' ? null : group.id,
           });
-          if (created?.id) {
-            growthCalendarSharedState.selectedTaskId = created.id;
+          const newTaskId = created?.task?.id || created?.id;
+          if (newTaskId) {
+            growthCalendarSharedState.selectedTaskId = newTaskId;
           }
           showToast(`${tr('Tarea creada', 'Task created')}: ${formatShortDate(sIso)} → ${formatShortDate(eIso)}`, 'success', 1600);
           rerender();

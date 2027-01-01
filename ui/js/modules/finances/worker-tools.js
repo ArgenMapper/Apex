@@ -299,22 +299,31 @@ export function buildSalaryVsInflationCard({
   const latest = salaryPoints[salaryPoints.length - 1];
   const salaryGrowthPct = first.net_cents > 0 ? ((latest.net_cents - first.net_cents) / first.net_cents) * 100 : 0;
 
-  // Inflación compuesta entre el primer mes de sueldo y el último (o últimos N meses disponibles)
+  // Inflación compuesta entre el primer mes de sueldo y el último (todos los meses del rango)
   let cpiFactor = 1;
   let monthsCounted = 0;
   if (salaryPoints.length >= 2) {
-    for (let i = 1; i < salaryPoints.length; i += 1) {
-      const mPct = cpiByYm.get(salaryPoints[i].ym);
-      if (Number.isFinite(mPct)) {
-        cpiFactor *= 1 + mPct / 100;
-        monthsCounted += 1;
+    const [fy, fm] = String(first.ym).split('-').map(Number);
+    const [ly, lm] = String(latest.ym).split('-').map(Number);
+    if (fy && fm && ly && lm) {
+      let curY = fy;
+      let curM = fm + 1;
+      let guard = 0;
+      while ((curY < ly || (curY === ly && curM <= lm)) && guard < 120) {
+        if (curM > 12) {
+          curM = 1;
+          curY += 1;
+        }
+        const ymKey = `${curY}-${String(curM).padStart(2, '0')}`;
+        const mPct = cpiByYm.get(ymKey);
+        if (Number.isFinite(mPct)) {
+          cpiFactor *= 1 + mPct / 100;
+          monthsCounted += 1;
+        }
+        curM += 1;
+        guard += 1;
       }
     }
-  }
-  if (monthsCounted === 0 && rawHistory.length > 0) {
-    const slice = rawHistory.slice(-Math.max(1, Math.min(6, rawHistory.length)));
-    for (const pt of slice) cpiFactor *= 1 + safeNum(pt.valor, 0) / 100;
-    monthsCounted = slice.length;
   }
   const cumCpiPct = (cpiFactor - 1) * 100;
   const neededSalaryCents = Math.round(first.net_cents * cpiFactor);
@@ -327,8 +336,10 @@ export function buildSalaryVsInflationCard({
   let accCpi = 100;
   const indexed = salaryPoints.map((pt, idx) => {
     if (idx > 0) {
-      const mp = cpiByYm.get(pt.ym) ?? safeNum(rawHistory[rawHistory.length - 1]?.valor, 2.5);
-      accCpi *= 1 + mp / 100;
+      const mp = cpiByYm.get(pt.ym);
+      if (Number.isFinite(mp)) {
+        accCpi *= 1 + mp / 100;
+      }
     }
     const salIdx = first.net_cents > 0 ? (pt.net_cents / first.net_cents) * 100 : 100;
     return { ym: pt.ym, salIdx, cpiIdx: accCpi };

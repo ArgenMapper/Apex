@@ -59,9 +59,7 @@ public class MainActivity extends Activity {
         root.addView(webView);
         setContentView(root);
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(START_URL);
         }
     }

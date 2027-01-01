@@ -8,7 +8,7 @@
  */
 
 import { area3dIconSvg, clear, h, iconSvg, svg } from '../dom.js';
-import { callDispatch, onImportProgress } from '../bridge-client.js';
+import { callDispatch, callFetchMarketData, onImportProgress } from '../bridge-client.js';
 import { dispatchAction, formatCents, isBentoLayout, recordGeneralAppActivity, store } from '../state.js';
 import { buildHelpQBtn } from '../components/help.js';
 import { openModal, closeModal, confirmModal } from '../components/modal.js';
@@ -3411,13 +3411,15 @@ export function renderAtlasModule(container, tabParams = {}) {
                   onClick: async () => {
                     const count = selectedMediaIds.size;
                     if (count <= 0) return;
-                    const ok = await confirmModal(
-                      tr(
+                    const ok = await confirmModal({
+                      title: tr('Eliminar varias obras', 'Delete multiple titles'),
+                      message: tr(
                         `¿Eliminar ${count} ${count === 1 ? 'obra seleccionada' : 'obras seleccionadas'} de tu catálogo? Esta acción no se puede deshacer.`,
                         `Delete ${count} selected ${count === 1 ? 'title' : 'titles'} from your catalog? This cannot be undone.`
                       ),
-                      { title: tr('Eliminar varias obras', 'Delete multiple titles'), confirmLabel: tr(`Eliminar (${count})`, `Delete (${count})`), danger: true }
-                    );
+                      confirmLabel: tr(`Eliminar (${count})`, `Delete (${count})`),
+                      danger: true,
+                    });
                     if (!ok) return;
                     items = items.filter((x) => !selectedMediaIds.has(x.id));
                     selectedMediaIds.clear();

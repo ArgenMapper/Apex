@@ -302,10 +302,21 @@ class LocalJsonBackend(StorageBackend):
                 # Heredar idioma/tema/nivel UX desde la config raíz sin heredar datos ni XP
                 if isinstance(root_prefs, dict):
                     cfg_changed = False
-                    for pref_key in ("language", "theme", "app_mode", "finance_level", "onboarding_completed", "tutorial_completed"):
+                    for pref_key in ("theme", "app_mode", "finance_level"):
                         if pref_key in root_prefs and cfg.get(pref_key) != root_prefs[pref_key]:
                             cfg[pref_key] = root_prefs[pref_key]
                             cfg_changed = True
+                    root_ui = root_prefs.get("ui_prefs") if isinstance(root_prefs.get("ui_prefs"), dict) else {}
+                    target_ui = dict(cfg.get("ui_prefs") or {})
+                    ui_changed = False
+                    for ui_key in ("language", "onboarding_completed", "tutorial_completed"):
+                        val = root_ui.get(ui_key) if ui_key in root_ui else root_prefs.get(ui_key)
+                        if val is not None and target_ui.get(ui_key) != val:
+                            target_ui[ui_key] = val
+                            ui_changed = True
+                    if ui_changed:
+                        cfg["ui_prefs"] = target_ui
+                        cfg_changed = True
                     if cfg.get("active_cloud_user_id") != clean_uid:
                         cfg["active_cloud_user_id"] = clean_uid
                         cfg_changed = True
@@ -391,20 +402,27 @@ class LocalJsonBackend(StorageBackend):
             invs = [i for i in (tr.get("investments") or []) if isinstance(i, dict)]
             cashflows = [d for d in (tr.get("daily_cashflow_logs") or []) if isinstance(d, dict)]
             tasks = [t for t in (guest_cs.get("tasks") or []) if isinstance(t, dict) and not t.get("deleted_at")]
+            campaigns = [m for m in (guest_cs.get("campaigns") or []) if isinstance(m, dict) and not m.get("deleted_at")]
             missions = [m for m in (guest_cs.get("missions") or []) if isinstance(m, dict) and not m.get("deleted_at")]
+            media_items = [m for m in ((guest_cs.get("media_tracker") or {}).get("items") or []) if isinstance(m, dict) and not m.get("deleted_at")]
             sub_accs = [a for a in (tr.get("sub_accounts") or []) if isinstance(a, dict)]
             non_zero_open = any(int(a.get("initial_cents", 0) or 0) != 0 for a in sub_accs)
             codex_files = list(self._root_paths.codexes_dir.glob("*.codex.json")) if self._root_paths.codexes_dir.exists() else []
             non_default_codex_nodes = 0
             for cf in codex_files:
                 try:
-                    cobj = parse_safe_json(cf.read_bytes())
-                    nodes = cobj.get("nodes") if isinstance(cobj.get("nodes"), list) else []
+                    cobj = parse_safe_json(cf.read_bytes(), max_bytes=100 * 1024 * 1024)
+                    nodes = cobj.get("entities") if isinstance(cobj.get("entities"), list) else (cobj.get("nodes") if isinstance(cobj.get("nodes"), list) else [])
                     non_default_codex_nodes += len([n for n in nodes if isinstance(n, dict) and not n.get("deleted_at")])
                 except Exception:
                     continue
             strata_files = self._iter_local_guest_strata_files()
-            xp = int((guest_cs.get("operator") or {}).get("xp", 0) or 0)
+            ledger_xp = sum(
+                int(entry.get("xp_delta", entry.get("xp", 0)) or 0)
+                for entry in (guest_cs.get("ledger") or [])
+                if isinstance(entry, dict)
+            )
+            xp = ledger_xp or int((guest_cs.get("operator") or {}).get("xp", 0) or 0)
 
             has_data = bool(
                 len(txs) > 0
@@ -414,7 +432,9 @@ class LocalJsonBackend(StorageBackend):
                 or len(cashflows) > 0
                 or non_zero_open
                 or len(tasks) > 0
+                or len(campaigns) > 0
                 or len(missions) > 0
+                or len(media_items) > 0
                 or len(strata_files) > 0
                 or xp > 0
                 or non_default_codex_nodes > 0
@@ -568,16 +588,27 @@ class LocalJsonBackend(StorageBackend):
             if not target_has_real_wallet_activity and isinstance(g_tr.get("income_rules"), dict):
                 t_tr["income_rules"] = copy.deepcopy(g_tr["income_rules"])
 
-            # Fusionar Desarrollo Personal (tasks, missions, daily_logs, media_items)
-            for top_list in ("tasks", "missions", "daily_logs", "media_items", "focus_sessions"):
+            # Fusionar colecciones reales de command_state
+            for top_list in ("tasks", "campaigns", "contacts", "vault_documents", "ledger"):
                 if isinstance(guest_cs.get(top_list), list):
                     target_cs[top_list] = _merge_by_id(target_cs.get(top_list), guest_cs.get(top_list))
+            if isinstance(guest_cs.get("media_tracker"), dict) and isinstance(guest_cs["media_tracker"].get("items"), list):
+                t_mt = target_cs.setdefault("media_tracker", {"initialized": True, "items": []})
+                t_mt["items"] = _merge_by_id(t_mt.get("items"), guest_cs["media_tracker"].get("items"))
+            if isinstance(guest_cs.get("board_games"), dict):
+                t_bg = target_cs.setdefault("board_games", {"items": [], "matches": []})
+                if isinstance(guest_cs["board_games"].get("items"), list):
+                    t_bg["items"] = _merge_by_id(t_bg.get("items"), guest_cs["board_games"].get("items"))
+                if isinstance(guest_cs["board_games"].get("matches"), list):
+                    t_bg["matches"] = _merge_by_id(t_bg.get("matches"), guest_cs["board_games"].get("matches"))
+            if isinstance(guest_cs.get("cv_studio"), dict):
+                t_cv = target_cs.get("cv_studio")
+                if not isinstance(t_cv, dict) or not (t_cv.get("versions") or t_cv.get("master_profile")):
+                    target_cs["cv_studio"] = copy.deepcopy(guest_cs["cv_studio"])
 
-            # Conservar identidad/nombre de la cuenta logueada, pero heredar XP/racha si el perfil nuevo estaba en 0
+            # Conservar identidad/nombre de la cuenta logueada, pero heredar racha si el perfil nuevo estaba en 0
             g_op = guest_cs.get("operator") if isinstance(guest_cs.get("operator"), dict) else {}
             t_op = target_cs.get("operator") if isinstance(target_cs.get("operator"), dict) else {}
-            if int(t_op.get("xp", 0) or 0) == 0 and int(g_op.get("xp", 0) or 0) > 0:
-                t_op["xp"] = int(g_op["xp"])
             if int(t_op.get("streak_days", 0) or 0) == 0 and int(g_op.get("streak_days", 0) or 0) > 0:
                 t_op["streak_days"] = int(g_op["streak_days"])
             if g_op.get("is_religious") and not t_op.get("is_religious"):
@@ -597,13 +628,14 @@ class LocalJsonBackend(StorageBackend):
                         codex_copied += 1
                     else:
                         try:
-                            g_c = parse_safe_json(src_codex.read_bytes())
-                            t_c = parse_safe_json(dst_codex.read_bytes())
-                            merged_nodes = _merge_by_id(t_c.get("nodes"), g_c.get("nodes"))
-                            if len(merged_nodes) > len(t_c.get("nodes") or []):
-                                t_c["nodes"] = merged_nodes
+                            g_c = parse_safe_json(src_codex.read_bytes(), max_bytes=100 * 1024 * 1024)
+                            t_c = parse_safe_json(dst_codex.read_bytes(), max_bytes=100 * 1024 * 1024)
+                            ent_key = "entities" if isinstance(t_c.get("entities"), list) or isinstance(g_c.get("entities"), list) else "nodes"
+                            merged_entities = _merge_by_id(t_c.get(ent_key), g_c.get(ent_key))
+                            if len(merged_entities) > len(t_c.get(ent_key) or []):
+                                t_c[ent_key] = merged_entities
                                 t_c["updated_at"] = now_local_iso()
-                                atomic_write_bytes(dst_codex, json.dumps(t_c, ensure_ascii=False, indent=2).encode("utf-8"))
+                                atomic_write_json(dst_codex, t_c)
                                 codex_copied += 1
                         except Exception:
                             continue
@@ -1222,6 +1254,9 @@ class LocalJsonBackend(StorageBackend):
                     self.create_backup(reason="pre_major_write")
             else:
                 self._cancel_pending_timer_locked()
+                pending_rev = int((self._pending_cmd_state or {}).get("revision", 0) or 0) if self._pending_cmd_path == target_path else 0
+                if pending_rev > int(out.get("revision", 0) or 0):
+                    out["revision"] = pending_rev + 1
                 self._pending_cmd_state = None
                 self._pending_cmd_path = None
 
@@ -1374,7 +1409,7 @@ class LocalJsonBackend(StorageBackend):
             if not self.paths.command_state_file.exists():
                 return ""
             try:
-                cmd_data = parse_safe_json(self.paths.command_state_file.read_bytes())
+                cmd_data = parse_safe_json(self.paths.command_state_file.read_bytes(), max_bytes=100 * 1024 * 1024)
                 validate_command_state(cmd_data)
             except Exception:
                 return ""
@@ -1384,7 +1419,7 @@ class LocalJsonBackend(StorageBackend):
                 stem = c_path.name[: -len(".codex.json")]
                 try:
                     c_slug = sanitize_codex_slug(stem)
-                    c_obj = parse_safe_json(c_path.read_bytes())
+                    c_obj = parse_safe_json(c_path.read_bytes(), max_bytes=100 * 1024 * 1024)
                     validate_codex(c_obj)
                     codexes_map[c_slug] = c_obj
                 except Exception:

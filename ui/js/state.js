@@ -1720,7 +1720,7 @@ function cloneSnapshot(action = '') {
 
 export function pushUndoSnapshot(action = '') {
   const snap = cloneSnapshot(action);
-  if (!snap) return;
+  if (!snap) return null;
   store._undoStack.push(snap);
   if (store._undoStack.length > MAX_UNDO_STEPS) {
     store._undoStack.shift();
@@ -1730,6 +1730,7 @@ export function pushUndoSnapshot(action = '') {
     canUndo: store._undoStack.length > 0,
     canRedo: store._redoStack.length > 0,
   });
+  return snap;
 }
 
 export function setSaveStatus(status) {
@@ -2708,6 +2709,7 @@ export async function initializeStore() {
   store.securityStatus = data.security_status || null;
   store.autostartStatus = data.autostart_status || null;
   store.freshTestMode = Boolean(data.fresh_test_mode);
+  store.paths = data.paths || {};
   store.postersBaseUrl = data.paths?.posters_base_url || data.config?.posters_base_url || '';
   store.displayPrefs = data.display_prefs || { version: 1, gpu_mode: 'standard_stable' };
   if (typeof document !== 'undefined' && document.body) {
@@ -2764,9 +2766,7 @@ export function scheduleDebouncedCloudSync(delayMs = 1800) {
  */
 export async function dispatchAction(action, payload = {}, options = {}) {
   const { recordUndo = true, emitEvent = null, silent = false } = options;
-  if (recordUndo && store.ready) {
-    pushUndoSnapshot(action);
-  }
+  const pushedUndoSnap = recordUndo && store.ready ? pushUndoSnapshot(action) : null;
 
   setSaveStatus('GUARDANDO…');
   try {
@@ -2884,8 +2884,9 @@ export async function dispatchAction(action, payload = {}, options = {}) {
     }
     return res;
   } catch (err) {
-    if (recordUndo && store._undoStack.length > 0) {
-      store._undoStack.pop();
+    if (pushedUndoSnap) {
+      const idx = store._undoStack.lastIndexOf(pushedUndoSnap);
+      if (idx >= 0) store._undoStack.splice(idx, 1);
     }
     setSaveStatus('ERROR');
     throw err;
@@ -3186,7 +3187,7 @@ export function parseMoneyInputToCents(rawInput) {
     fracPart = parts[1] || '0';
   } else if (lastDot > lastComma) {
     const dotParts = s.split('.');
-    if (dotParts.length > 2) {
+    if (dotParts.length > 2 || /^\d{1,3}\.\d{3}$/.test(s)) {
       wholePart = s.replace(/\./g, '').replace(/,/g, '');
       fracPart = '00';
     } else {

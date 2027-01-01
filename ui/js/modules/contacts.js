@@ -538,7 +538,7 @@ export function openFriendProfileModal(contact, { onChanged = null } = {}) {
                 if (li.source === 'stock') {
                   await dispatchAction(
                     'treasury.stock.save',
-                    { id: li.id, lent_to: null, lent_to_contact_id: null, lent_at: null },
+                    { id: li.id, name: li.name || undefined, lent_to: null, lent_to_contact_id: null, lent_at: null },
                     { recordUndo: false }
                   );
                 } else {

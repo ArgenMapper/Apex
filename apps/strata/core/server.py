@@ -1,12 +1,12 @@
 """Servidor HTTP local: sirve la carpeta ui/ y expone la segunda vía (/api/...) hacia el backend."""
 
+import hmac
 import json
 import mimetypes
-import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from .auth import AuthService, configured_provider
 from .spellcheck import spell_engine
 
@@ -60,8 +60,15 @@ ACTION_ROUTES = {
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
 
+MAX_BODY_BYTES = 50 * 1024 * 1024
 
-def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, cloud_manager=None):
+
+def make_handler(
+    dispatch: Callable[[str, dict], dict],
+    auth_provider=None,
+    cloud_manager=None,
+    auth_token: str = "",
+):
     auth = AuthService(auth_provider or configured_provider())
     from .cloud import CloudBackups
     cloud = CloudBackups(auth.provider)
@@ -101,9 +108,21 @@ def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, clou
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 
+        def _valid_token(self) -> bool:
+            if not auth_token:
+                return True
+            provided = self.headers.get("X-Strata-Token") or ""
+            return hmac.compare_digest(provided, auth_token)
+
         def _body(self) -> dict:
-            length = int(self.headers.get("Content-Length", "0") or 0)
-            if length <= 0:
+            raw_len = self.headers.get("Content-Length", "0") or "0"
+            try:
+                length = int(raw_len)
+            except ValueError as exc:
+                raise ValueError("Content-Length inválido.") from exc
+            if length < 0 or length > MAX_BODY_BYTES:
+                raise ValueError(f"El cuerpo supera el límite permitido ({MAX_BODY_BYTES // (1024 * 1024)} MB).")
+            if length == 0:
                 return {}
             raw = self.rfile.read(length).decode("utf-8")
             return json.loads(raw) if raw else {}
@@ -112,7 +131,10 @@ def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, clou
             if not self._valid_host():
                 self.send_error(403)
                 return
-            path = self.path.split("?", 1)[0]
+            path = unquote(self.path.split("?", 1)[0])
+            if path.startswith("/api/") and not self._valid_token():
+                self._send_json(403, {"ok": False, "error": "Token de sesión inválido."})
+                return
             if path == "/auth/callback":
                 try:
                     callback = getattr(auth.provider, "oauth_callback", None)
@@ -160,8 +182,9 @@ def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, clou
                 target = UI_DIR / "index.html"
             else:
                 rel = path[len("/ui/"):] if path.startswith("/ui/") else path.lstrip("/")
-                target = (UI_DIR / rel).resolve()
-                if not str(target).startswith(str(UI_DIR.resolve())):
+                ui_root = UI_DIR.resolve()
+                target = (ui_root / rel).resolve()
+                if not target.is_relative_to(ui_root):
                     self.send_error(403)
                     return
             if not target.is_file():
@@ -172,18 +195,24 @@ def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, clou
             if ctype.startswith("text/") or ctype == "application/javascript":
                 ctype += "; charset=utf-8"
             raw = target.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(raw)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
 
         def do_POST(self) -> None:
             path = self.path.split("?", 1)[0]
             origin = self.headers.get("Origin")
             if not self._valid_host() or (origin and origin != f"http://{self.headers.get('Host')}"):
                 self._send_json(403, {"ok": False, "error": "Origen no permitido."})
+                return
+            if not self._valid_token():
+                self._send_json(403, {"ok": False, "error": "Token de sesión inválido."})
                 return
             try:
                 body = self._body()
@@ -233,7 +262,7 @@ def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, clou
                             result = {"ok": True, **mgr.friends_snapshot()}
                     elif action == "share-friend":
                         mgr = _get_cloud_manager()
-                        doc_payload = body.get("doc_payload") or body.get("project") or {"document": store.load()}
+                        doc_payload = body.get("doc_payload") or body.get("project") or store.load()
                         result = {
                             "ok": True,
                             **mgr.share_strata_with_friend(
@@ -395,11 +424,33 @@ def make_handler(dispatch: Callable[[str, dict], dict], auth_provider=None, clou
     return LocalAPIHandler
 
 
-def start_local_server(dispatch: Callable[[str, dict], dict], auth_provider=None, cloud_manager=None) -> int:
+def start_local_server_with_handle(
+    dispatch: Callable[[str, dict], dict],
+    auth_provider=None,
+    cloud_manager=None,
+    auth_token: str = "",
+) -> tuple[ThreadingHTTPServer, int]:
+    """Inicia el servidor local HTTP en un puerto efímero y devuelve (server, port)."""
     # El diccionario ortográfico (700k+ formas) se carga bajo demanda en el primer /api/spellcheck para ahorrar RAM.
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(dispatch, auth_provider, cloud_manager=cloud_manager))
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        make_handler(dispatch, auth_provider, cloud_manager=cloud_manager, auth_token=auth_token),
+    )
+    port = int(server.server_address[1])
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, port
+
+
+def start_local_server(
+    dispatch: Callable[[str, dict], dict],
+    auth_provider=None,
+    cloud_manager=None,
+    auth_token: str = "",
+) -> int:
+    _server, port = start_local_server_with_handle(
+        dispatch,
+        auth_provider=auth_provider,
+        cloud_manager=cloud_manager,
+        auth_token=auth_token,
+    )
     return port

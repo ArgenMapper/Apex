@@ -103,8 +103,18 @@ export function renderLoansAndAutoPlansPanel({
     return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : 0;
   };
   const parseFloatAr = (raw) => {
-    const clean = String(raw || '').trim().replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
-    const n = Number.parseFloat(clean);
+    let s = String(raw || '').trim().replace(/[^0-9.,-]/g, '');
+    if (!s) return 0;
+    const hasComma = s.includes(',');
+    const hasDot = s.includes('.');
+    if (hasComma && hasDot) {
+      s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    } else if (hasComma) {
+      s = s.replace(',', '.');
+    } else if (hasDot && /^\d{1,3}(?:\.\d{3})+$/.test(s)) {
+      s = s.replace(/\./g, '');
+    }
+    const n = Number.parseFloat(s);
     return Number.isFinite(n) ? n : 0;
   };
   const fmtPlain = (cents) => (cents > 0 ? String((cents / 100).toFixed(2)).replace(/\.00$/, '').replace('.', ',') : '');
@@ -782,7 +792,7 @@ export function renderLoansAndAutoPlansPanel({
               }
             : null;
           const hasBd = bd && computeLoanBreakdownTotalCents(bd) > 0;
-          const effRem = Math.max(0, rem - advP);
+          const effRem = Math.max(0, rem);
 
           const prevExisting = editingLoanId ? allLoans.find((x) => x.id === editingLoanId) : null;
           const newLoan = {
@@ -963,7 +973,7 @@ export function renderLoansAndAutoPlansPanel({
               const prevBd = loan.breakdown && typeof loan.breakdown === 'object' ? { ...loan.breakdown } : {};
               prevBd.pure_installment_cents = nextPure;
               const nextMonthly = computeLoanBreakdownTotalCents(prevBd) || nextPure;
-              const rem = Math.max(0, safeInt(loan.remaining_installments, tot) - safeInt(loan.advanced_pure_installments, 0));
+              const rem = Math.max(0, safeInt(loan.remaining_installments, tot));
               const nextLoans = allLoans.map((l) =>
                 l.id === loan.id
                   ? {
@@ -1077,7 +1087,9 @@ export function renderLoansAndAutoPlansPanel({
                 return;
               }
               const nextRemBal = Math.max(0, remCur - payC);
-              const ymNow = new Date().toISOString().slice(0, 7);
+              const _nowLn = new Date();
+              const todayLocalLn = `${_nowLn.getFullYear()}-${String(_nowLn.getMonth() + 1).padStart(2, '0')}-${String(_nowLn.getDate()).padStart(2, '0')}`;
+              const ymNow = todayLocalLn.slice(0, 7);
               const nextLoans = allLoans.map((l) =>
                 l.id === loan.id ? { ...l, remaining_balance_cents: nextRemBal, last_paid_ym: ymNow } : l
               );
@@ -1086,13 +1098,14 @@ export function renderLoansAndAutoPlansPanel({
                 const chosenAcc = selPayAcc.value || accounts[0]?.id || 'Banco';
                 const accObj = accounts.find((a) => a.id === chosenAcc);
                 const accTag = accObj ? `[${accObj.name}] ` : '';
-                await dispatchAction('treasury.transaction.add', {
+                await dispatchAction('treasury.save_tx', {
                   kind: 'expense',
                   amount_cents: payC,
                   category: 'general',
                   account_id: chosenAcc,
                   concept: `${accTag}${trText('Abono préstamo', 'Loan payment')}: ${loan.entity}`,
-                  date: new Date().toISOString().slice(0, 10),
+                  date: todayLocalLn,
+                  loan_id: loan.id,
                 });
               }
               showToast(
@@ -1237,16 +1250,32 @@ export function renderLoansAndAutoPlansPanel({
                             type: 'button',
                             class: 'btn btn-primary btn-xs',
                             onClick: async () => {
+                              const _nowP = new Date();
+                              const todayLocalP = `${_nowP.getFullYear()}-${String(_nowP.getMonth() + 1).padStart(2, '0')}-${String(_nowP.getDate()).padStart(2, '0')}`;
+                              const ymNowP = todayLocalP.slice(0, 7);
+                              const payAmtC = Math.max(0, safeInt(loan.monthly_payment_cents, 0));
                               const nextLoans = allLoans.map((l) => {
                                 if (l.id !== loan.id) return l;
                                 const nextRem = Math.max(0, safeInt(l.remaining_installments, 0) - 1);
                                 return {
                                   ...l,
                                   remaining_installments: nextRem,
-                                  remaining_balance_cents: Math.max(0, safeInt(l.monthly_payment_cents, 0) * nextRem),
+                                  remaining_balance_cents: Math.max(0, payAmtC * nextRem),
+                                  last_paid_ym: ymNowP,
                                 };
                               });
                               await persistLoans(nextLoans);
+                              if (payAmtC > 0) {
+                                await dispatchAction('treasury.save_tx', {
+                                  kind: 'expense',
+                                  amount_cents: payAmtC,
+                                  category: 'general',
+                                  account_id: loan.account_id || accounts[0]?.id || null,
+                                  concept: `${trText('Cuota préstamo', 'Loan installment')} ${paid + 1}/${tot}: ${loan.entity}`,
+                                  date: todayLocalP,
+                                  loan_id: loan.id,
+                                }, { recordUndo: false });
+                              }
                               showToast(trText(`Cuota ${paid + 1}/${tot} de ${loan.entity} marcada como pagada.`, `Installment ${paid + 1}/${tot} paid.`), 'success', 2000);
                             },
                           },

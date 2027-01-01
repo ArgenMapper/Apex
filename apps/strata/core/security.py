@@ -61,7 +61,7 @@ class ManuscriptHTML(HTMLParser):
                     safe.append((key, value))
             elif key == 'href' and (value.startswith('#') or value.lower().startswith(('https://', 'http://', 'mailto:'))):
                 safe.append((key, value))
-            elif key == 'src' and tag == 'img' and value.lower().startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,', 'data:image/gif;base64,', 'data:image/svg+xml;base64,')):
+            elif key == 'src' and tag == 'img' and value.lower().startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,', 'data:image/gif;base64,')):
                 safe.append((key, value))
         self.output.append('<' + tag + ''.join(' '+k+'="'+escape(v, quote=True)+'"' for k, v in safe) + '>')
 
@@ -87,10 +87,46 @@ def sanitize_project(project):
         parser = ManuscriptHTML()
         parser.feed(str(raw))
         return ''.join(parser.output)
-    doc = project.get('document', {})
+
+    def clean_text(raw):
+        return escape(str(raw), quote=True)
+
+    doc = project.get('document', {}) if isinstance(project, dict) else {}
     for sheet in doc.get('sheets', []):
         if isinstance(sheet, dict) and isinstance(sheet.get('pages'), list):
             sheet['pages'] = [clean(page) for page in sheet['pages']]
+        if isinstance(sheet, dict) and isinstance(sheet.get('layers'), list):
+            for layer in sheet['layers']:
+                if not isinstance(layer, dict):
+                    continue
+                if isinstance(layer.get('overlay_html'), str):
+                    layer['overlay_html'] = clean(layer['overlay_html'])
+                if isinstance(layer.get('name'), str):
+                    layer['name'] = clean_text(layer['name'])
+                if isinstance(layer.get('description'), str):
+                    layer['description'] = clean_text(layer['description'])
+                if isinstance(layer.get('annotations'), list):
+                    for ann in layer['annotations']:
+                        if isinstance(ann, dict) and isinstance(ann.get('quote'), str):
+                            ann['quote'] = clean_text(ann['quote'])
+    if isinstance(doc.get('layers'), list):
+        for layer in doc['layers']:
+            if not isinstance(layer, dict):
+                continue
+            if isinstance(layer.get('overlay_html'), str):
+                layer['overlay_html'] = clean(layer['overlay_html'])
+            if isinstance(layer.get('name'), str):
+                layer['name'] = clean_text(layer['name'])
+            if isinstance(layer.get('description'), str):
+                layer['description'] = clean_text(layer['description'])
+            if isinstance(layer.get('annotations'), list):
+                for ann in layer['annotations']:
+                    if isinstance(ann, dict) and isinstance(ann.get('quote'), str):
+                        ann['quote'] = clean_text(ann['quote'])
+    if isinstance(doc.get('scenes'), list):
+        for sc in doc['scenes']:
+            if isinstance(sc, dict) and isinstance(sc.get('source_layer'), str):
+                sc['source_layer'] = clean_text(sc['source_layer'])
     if isinstance(doc.get('base_html'), str):
         doc['base_html'] = clean(doc['base_html'])
     return project

@@ -7,9 +7,12 @@ import calendar
 import copy
 import hashlib
 import html
+import ipaddress
 import json
 import math
+import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -525,7 +528,8 @@ def is_business_day_ar(d_obj: date | str, custom_holidays: set[str] | frozenset[
     if d_obj.weekday() >= 5:
         return False
     iso = d_obj.isoformat()
-    if iso in ARGENTINA_HOLIDAYS_2026_2027:
+    shared_holidays = load_ar_holidays()
+    if iso in shared_holidays or iso in ARGENTINA_HOLIDAYS_2026_2027:
         return False
     if custom_holidays and iso in custom_holidays:
         return False
@@ -541,9 +545,18 @@ def resolve_recurring_date_for_ym(
     try:
         year_s, month_s = str(ym).split("-", 1)
         year, month = int(year_s), int(month_s)
+        if not (1 <= month <= 12):
+            raise ValueError("Invalid month")
         last_day = calendar.monthrange(year, month)[1]
     except Exception:
         year, month, last_day = 2026, 1, 31
+
+    ym_key = f"{year:04d}-{month:02d}"
+    overrides = item.get("month_overrides") if isinstance(item, dict) else None
+    if isinstance(overrides, dict):
+        ov = str(overrides.get(ym_key) or "").strip()
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", ov):
+            return ov
 
     sched = item.get("schedule_type") or item.get("due_schedule_type")
     if sched not in {"day_of_month", "nth_weekday", "nth_business_day", "last_day", "last_business_day"}:
@@ -554,7 +567,7 @@ def resolve_recurring_date_for_ym(
 
     if sched == "nth_business_day":
         try:
-            biz_ord = max(1, min(5, int(item.get("business_day_ordinal", 1) or 1)))
+            biz_ord = max(1, min(22, int(item.get("business_day_ordinal", 1) or 1)))
         except (TypeError, ValueError):
             biz_ord = 1
         biz_days = [
@@ -1052,17 +1065,43 @@ def compute_bi_solvency_metrics(
     tr = treasury if isinstance(treasury, dict) else {}
     ym = str(anchor_ym or datetime.now().astimezone().strftime("%Y-%m"))[:7]
 
-    # 1. Liquidez disponible (cuentas activas: saldo inicial + ingresos - gastos)
-    accounts = [a for a in (tr.get("accounts") or []) if isinstance(a, dict) and not a.get("archived")]
-    active_acc_ids = {str(a.get("id")) for a in accounts}
-    init_cents = sum(int(a.get("initial_balance_cents") or 0) for a in accounts)
+    # 1. Liquidez disponible (cuentas activas no tarjeta: saldo inicial + ingresos - gastos)
+    raw_accounts = tr.get("sub_accounts") if isinstance(tr.get("sub_accounts"), list) and tr.get("sub_accounts") else (tr.get("accounts") or [])
+    accounts = [
+        a for a in raw_accounts
+        if isinstance(a, dict)
+        and not a.get("archived")
+        and not a.get("is_credit_card")
+        and str(a.get("type") or "").lower() != "credit_card"
+    ]
+    active_acc_ids = {str(a.get("id")) for a in accounts if a.get("id")}
+    usd_ref = float((usd_rates or {}).get("mep") or (usd_rates or {}).get("blue") or (usd_rates or {}).get("oficial") or tr.get("usd_rate") or 1000.0)
+    if usd_ref <= 0:
+        usd_ref = 1000.0
+
+    def _to_ars_cents(amt_c: int, cur_code: str) -> int:
+        if str(cur_code or "ARS").upper() == "USD":
+            return int(round(amt_c * usd_ref))
+        return amt_c
+
+    if accounts:
+        init_cents = sum(
+            _to_ars_cents(
+                int(a.get("initial_cents") if a.get("initial_cents") is not None else (a.get("initial_balance_cents") or 0)),
+                str(a.get("currency") or "ARS"),
+            )
+            for a in accounts
+        )
+    else:
+        init_cents = int(tr.get("opening_balance_cents") or 0)
+    acc_currency = {str(a.get("id")): str(a.get("currency") or "ARS").upper() for a in accounts if a.get("id")}
     tx_net = 0
     txs = [t for t in (tr.get("transactions") or []) if isinstance(t, dict) and t.get("deleted_at") is None]
     for tx in txs:
         acc_id = tx.get("account_id")
         if active_acc_ids and acc_id and str(acc_id) not in active_acc_ids:
             continue
-        amt = int(tx.get("amount_cents") or 0)
+        amt = _to_ars_cents(int(tx.get("amount_cents") or 0), acc_currency.get(str(acc_id or ""), "ARS"))
         if tx.get("kind") == "income":
             tx_net += amt
         elif tx.get("kind") == "expense":
@@ -1072,30 +1111,45 @@ def compute_bi_solvency_metrics(
     # 2. Portafolio / Inversiones activas
     portfolio_cents = 0
     for inv in (tr.get("investments") or []):
-        if not isinstance(inv, dict):
+        if not isinstance(inv, dict) or inv.get("redeemed") or inv.get("archived"):
             continue
+        inv_cur = str(inv.get("currency") or ("USD" if "usd" in str(inv.get("asset_type") or "").lower() else "ARS")).upper()
         cur_val = inv.get("current_value_cents")
+        cap_val = inv.get("capital_cents")
         if cur_val is not None:
-            portfolio_cents += max(0, int(cur_val or 0))
+            portfolio_cents += max(0, _to_ars_cents(int(cur_val or 0), inv_cur))
+        elif cap_val is not None and str(inv.get("mode") or "").lower() in {"plazo_fijo", "remunerada", ""}:
+            portfolio_cents += max(0, _to_ars_cents(int(cap_val or 0), inv_cur))
+        elif inv.get("units") is not None and (inv.get("last_price") is not None or inv.get("avg_price") is not None):
+            u_qty = float(inv.get("units") or 0)
+            u_price = float(inv.get("last_price") if inv.get("last_price") is not None else (inv.get("avg_price") or 0))
+            portfolio_cents += max(0, _to_ars_cents(int(round(u_qty * u_price * 100.0)), inv_cur))
         else:
             qty = float(inv.get("quantity") or 0)
             price = float(inv.get("current_price_cents") or inv.get("avg_buy_price_cents") or 0)
-            portfolio_cents += max(0, int(round(qty * price)))
+            portfolio_cents += max(0, _to_ars_cents(int(round(qty * price)), inv_cur))
 
     # 3. Deudas activas (préstamos vigentes + cuotas pendientes + "Debo" pendientes)
     active_debts_cents = 0
     for ln in (tr.get("loans") or []):
-        if not isinstance(ln, dict) or ln.get("archived"):
+        if not isinstance(ln, dict) or ln.get("archived") or ln.get("deleted_at"):
             continue
-        total_p = max(0, int(ln.get("total_cents") or ln.get("principal_cents") or 0))
-        paid_p = max(0, int(ln.get("paid_cents") or 0))
-        rem = ln.get("remaining_cents")
-        if rem is not None:
-            active_debts_cents += max(0, int(rem or 0))
+        if ln.get("paid_off") or str(ln.get("status") or "").lower() in {"paid", "paid_off"}:
+            continue
+        rem_bal = ln.get("remaining_balance_cents")
+        rem_legacy = ln.get("remaining_cents")
+        if rem_bal is not None:
+            active_debts_cents += max(0, int(rem_bal or 0))
+        elif rem_legacy is not None:
+            active_debts_cents += max(0, int(rem_legacy or 0))
+        elif ln.get("remaining_installments") is not None and ln.get("monthly_payment_cents") is not None:
+            active_debts_cents += max(0, int(ln.get("remaining_installments") or 0)) * max(0, int(ln.get("monthly_payment_cents") or 0))
         else:
+            total_p = max(0, int(ln.get("total_cents") or ln.get("principal_cents") or 0))
+            paid_p = max(0, int(ln.get("paid_cents") or 0))
             active_debts_cents += max(0, total_p - paid_p)
     for inst in (tr.get("installments") or []):
-        if not isinstance(inst, dict) or inst.get("archived"):
+        if not isinstance(inst, dict) or inst.get("archived") or inst.get("deleted_at"):
             continue
         total_c = max(0, int(inst.get("total_cuotas") or 0))
         paid_c = max(0, int(inst.get("paid_cuotas") or 0))
@@ -1103,7 +1157,7 @@ def compute_bi_solvency_metrics(
         rem_c = max(0, total_c - paid_c)
         active_debts_cents += rem_c * cuota_amt
     for sd in (tr.get("shared_debts") or []):
-        if not isinstance(sd, dict):
+        if not isinstance(sd, dict) or sd.get("deleted_at"):
             continue
         if sd.get("direction") == "i_owe" and sd.get("status") != "settled":
             active_debts_cents += max(0, int(sd.get("amount_cents") or 0))
@@ -1112,7 +1166,13 @@ def compute_bi_solvency_metrics(
     pending_obligations_cents = 0
     paid_obl_names: set[str] = set()
     for ob in (tr.get("obligations") or []):
-        if not isinstance(ob, dict):
+        if not isinstance(ob, dict) or ob.get("deleted_at"):
+            continue
+        term_ym = str(ob.get("terminated_after_ym") or "").strip()[:7]
+        if term_ym and ym > term_ym:
+            continue
+        skipped_ms = ob.get("skipped_months") if isinstance(ob.get("skipped_months"), list) else []
+        if ym in skipped_ms:
             continue
         st = str(ob.get("status") or "pending").lower()
         paid_ym = str(ob.get("paid_ym") or "")
@@ -1120,10 +1180,9 @@ def compute_bi_solvency_metrics(
         if is_paid_this_ym:
             paid_obl_names.add(str(ob.get("name") or "").strip().lower())
             continue
-        if st != "paid":
-            pending_obligations_cents += max(0, int(ob.get("amount_cents") or 0))
+        pending_obligations_cents += max(0, int(ob.get("amount_cents") or 0))
     for rec in (tr.get("recurring_items") or []):
-        if not isinstance(rec, dict) or rec.get("kind") != "expense":
+        if not isinstance(rec, dict) or rec.get("kind") != "expense" or rec.get("deleted_at") or rec.get("active") is False:
             continue
         rtitle = str(rec.get("title") or "").strip().lower()
         if rtitle and rtitle in paid_obl_names:
@@ -4086,7 +4145,7 @@ class CommandEngine:
                     raw_biz_ord = int(r.get("business_day_ordinal", 1) or 1)
                 except (TypeError, ValueError):
                     raw_biz_ord = 1
-                biz_ord = max(1, min(5, raw_biz_ord))
+                biz_ord = max(1, min(22, raw_biz_ord))
                 rec_inc_cls = r.get("income_class") if r.get("income_class") in set(INCOME_CLASSES_ENUM) else None
                 try:
                     raw_wd = int(r.get("weekday", 0))
@@ -4127,6 +4186,14 @@ class CommandEngine:
                             if s_val not in seen_skips:
                                 seen_skips.add(s_val)
                                 clean_skips.append(s_val)
+                raw_rec_ov = r.get("month_overrides")
+                clean_rec_ov = {}
+                if isinstance(raw_rec_ov, dict):
+                    for ov_k, ov_v in raw_rec_ov.items():
+                        ks, vs = str(ov_k or "").strip()[:7], str(ov_v or "").strip()[:10]
+                        if re.match(r"^\d{4}-\d{2}$", ks) and re.match(r"^\d{4}-\d{2}-\d{2}$", vs):
+                            clean_rec_ov[ks] = vs
+                rec_conf_st = str(r.get("confirmation_status") or "").strip().lower()
                 rec_fx = {k: v for k, v in _normalize_fx_payment_fields(r).items() if v is not None}
                 clean_rec.append(
                     {
@@ -4165,6 +4232,8 @@ class CommandEngine:
                         "start_date": start_date,
                         "last_applied_date": last_applied_date,
                         **({"skipped_dates": clean_skips} if clean_skips else {}),
+                        **({"month_overrides": clean_rec_ov} if clean_rec_ov else {}),
+                        **({"confirmation_status": rec_conf_st} if rec_conf_st in {"pending", "confirmed", "skipped"} else {}),
                         **(
                             {"linked_platform": str(r.get("linked_platform")).strip()[:80]}
                             if str(r.get("linked_platform") or "").strip()
@@ -5192,7 +5261,10 @@ class CommandEngine:
         raw_kind = str(payload.get("kind") or (prev_item.get("kind") if prev_item else "consumable")).strip().lower()
         kind = raw_kind if raw_kind in STOCK_KINDS_ENUM else "consumable"
 
-        name = validate_short_text(payload.get("name"), "stock.name", max_len=120)
+        raw_name = payload.get("name")
+        if (raw_name is None or not str(raw_name).strip()) and prev_item is not None:
+            raw_name = prev_item.get("name")
+        name = validate_short_text(raw_name, "stock.name", max_len=120)
         kind_cats = inv["categories_by_kind"].setdefault(kind, list(DEFAULT_STOCK_CATEGORIES_BY_KIND[kind]))
         default_cat = kind_cats[0] if kind_cats else DEFAULT_STOCK_CATEGORIES_BY_KIND[kind][0]
         category = validate_short_text(payload.get("category") or default_cat, "stock.category", max_len=60)
@@ -5407,13 +5479,15 @@ class CommandEngine:
         )
         lent_to_contact_id = (
             validate_short_text(lent_cid_raw, "stock.lent_to_contact_id", allow_empty=True, max_len=64) or None
-            if (lent_cid_raw and lent_to)
+            if lent_cid_raw
             else None
         )
         if lent_to_contact_id and not lent_to:
             matched_c = next((c for c in (state.get("contacts") or []) if isinstance(c, dict) and c.get("id") == lent_to_contact_id), None)
             if matched_c:
                 lent_to = str(matched_c.get("name") or "")[:100] or None
+        if not lent_to:
+            lent_to_contact_id = None
         lent_at = _opt_date("lent_at", prev_item.get("lent_at") if prev_item else None) if lent_to else None
         if lent_to and not lent_at:
             lent_at = today_str
@@ -5544,6 +5618,7 @@ class CommandEngine:
             "valuation_updated_at": val_updated_at,
             "insurance": insurance,
             "maintenance_log": list(prev_item.get("maintenance_log") or []) if prev_item else [],
+            "price_history": list(prev_item.get("price_history") or []) if prev_item else [],
             "next_maintenance_at": next_maintenance_at,
             "status": str(prev_item.get("status") or "active") if prev_item else "active",
             "retired_at": prev_item.get("retired_at") if prev_item else None,
@@ -6835,6 +6910,22 @@ class CommandEngine:
         )
         platform_id = str(raw_plat_id or "").strip()[:64] or None
 
+        raw_obl_ov = raw.get("month_overrides", existing.get("month_overrides") if existing else None)
+        clean_obl_ov: dict[str, str] = {}
+        if isinstance(raw_obl_ov, dict):
+            for ov_k, ov_v in raw_obl_ov.items():
+                ks, vs = str(ov_k or "").strip()[:7], str(ov_v or "").strip()[:10]
+                if re.match(r"^\d{4}-\d{2}$", ks) and re.match(r"^\d{4}-\d{2}-\d{2}$", vs):
+                    clean_obl_ov[ks] = vs
+        raw_obl_skips = raw.get("skipped_months", existing.get("skipped_months") if existing else None)
+        clean_obl_skips: list[str] = []
+        if isinstance(raw_obl_skips, list):
+            for sk in raw_obl_skips[-60:]:
+                sks = str(sk or "").strip()[:7]
+                if re.match(r"^\d{4}-\d{2}$", sks) and sks not in clean_obl_skips:
+                    clean_obl_skips.append(sks)
+        obl_conf_st = str(raw.get("confirmation_status", existing.get("confirmation_status", "") if existing else "") or "").strip().lower()
+
         return {
             "id": oid,
             "name": name,
@@ -6868,26 +6959,42 @@ class CommandEngine:
             **({"tx_id": tx_id} if tx_id else {}),
             **({"linked_platform": linked_platform} if linked_platform else {}),
             **({"platform_id": platform_id} if platform_id else {}),
+            **({"month_overrides": clean_obl_ov} if clean_obl_ov else {}),
+            **({"skipped_months": clean_obl_skips} if clean_obl_skips else {}),
+            **({"confirmation_status": obl_conf_st} if obl_conf_st in {"pending", "confirmed", "skipped"} else {}),
             **fx_clean,
             "history": history,
         }
 
-    def _sync_obligation_payment_tx(self, state: dict[str, Any], item: dict[str, Any]) -> None:
+    def _sync_obligation_payment_tx(
+        self,
+        state: dict[str, Any],
+        item: dict[str, Any],
+        *,
+        target_ym: str | None = None,
+    ) -> None:
         """Registra o revierte la salida real en el mes cuando una boleta pasa a Pagado o Pendiente."""
         tr = state["treasury"]
         txs = tr.setdefault("transactions", [])
         oid = item.get("id")
         if not oid:
             return
-        paid_ym = str(item.get("paid_ym") or "").strip() or datetime.now().astimezone().strftime("%Y-%m")
+        paid_ym = (
+            str(item.get("paid_ym") or "").strip()
+            or str(target_ym or "").strip()
+            or datetime.now().astimezone().strftime("%Y-%m")
+        )
         linked_tx_id = item.get("tx_id")
         active_txs = [t for t in txs if t.get("deleted_at") is None]
         matched = next(
             (
                 t
                 for t in active_txs
-                if (linked_tx_id and t.get("id") == linked_tx_id)
-                or (t.get("obligation_id") == oid and str(t.get("date") or "").startswith(paid_ym))
+                if str(t.get("date") or "").startswith(paid_ym)
+                and (
+                    (linked_tx_id and t.get("id") == linked_tx_id)
+                    or t.get("obligation_id") == oid
+                )
             ),
             None,
         )
@@ -6983,10 +7090,16 @@ class CommandEngine:
             raise SecurityViolationError("NOT_FOUND", "Obligación o servicio no encontrado.")
 
         current = obligations[idx]
+        curr_ym = str(payload.get("ym") or datetime.now().astimezone().strftime("%Y-%m")).strip()[:7]
+        if not re.match(r"^\d{4}-\d{2}$", curr_ym):
+            curr_ym = datetime.now().astimezone().strftime("%Y-%m")
+        current_is_paid = (
+            current.get("status") == "paid"
+            and (not current.get("paid_ym") or current.get("paid_ym") == curr_ym)
+        )
         next_status = payload.get("status")
         if next_status not in {"pending", "paid"}:
-            next_status = "pending" if current.get("status") == "paid" else "paid"
-        curr_ym = datetime.now().astimezone().strftime("%Y-%m")
+            next_status = "pending" if current_is_paid else "paid"
         toggle_patch: dict[str, Any] = {
             "status": next_status,
             "paid_ym": curr_ym if next_status == "paid" else None,
@@ -7003,7 +7116,7 @@ class CommandEngine:
             existing=current,
         )
         obligations[idx] = updated
-        self._sync_obligation_payment_tx(state, updated)
+        self._sync_obligation_payment_tx(state, updated, target_ym=curr_ym)
         event_bus.emit("treasury.obligation.toggled", {"id": oid, "status": next_status})
         return updated
 
@@ -7269,11 +7382,11 @@ class CommandEngine:
 
         raw_amt = payload.get("amount_cents")
         if raw_amt is not None:
-            amount_cents = validate_cents(raw_amt)
+            amount_cents = validate_cents(raw_amt, allow_zero=False, allow_negative=False)
         else:
             amount_cents = int(target.get("amount_cents", 0) or 0)
-        if amount_cents < 0:
-            raise SecurityViolationError("INVALID_AMOUNT", "El monto debe ser positivo.")
+        if amount_cents <= 0:
+            raise SecurityViolationError("INVALID_AMOUNT", "El monto debe ser mayor a cero.")
 
         acc_id = str(payload.get("account_id") or target.get("account_id") or "").strip() or None
         if resolved_type == "recurring":
@@ -7297,26 +7410,45 @@ class CommandEngine:
             target["confirmation_status"] = "confirmed"
             return {"item": target, "item_type": "recurring", "transaction": tx}
 
-        # Obligación / servicio
+        # Obligación / servicio (evitar duplicados si ya se pagó en conf_ym)
+        existing_obl_tx = next(
+            (
+                t for t in tr.get("transactions", [])
+                if isinstance(t, dict)
+                and t.get("deleted_at") is None
+                and t.get("obligation_id") == rid
+                and str(t.get("date") or "").startswith(conf_ym)
+            ),
+            None,
+        )
+        if existing_obl_tx is not None and target.get("status") == "paid" and target.get("paid_ym") == conf_ym:
+            return {"item": target, "item_type": "obligation", "transaction": existing_obl_tx, "already_paid": True}
         prev_amt = int(target.get("amount_cents", 0) or 0)
         if raw_amt is not None and amount_cents != prev_amt:
             if prev_amt > 0:
                 target["prev_amount_cents"] = prev_amt
             target["amount_cents"] = amount_cents
-        target["status"] = "paid"
-        target["paid_ym"] = conf_ym
-        target["confirmation_status"] = "confirmed"
+        eff_tx_cents = amount_cents
+        eff_concept = str(target.get("name") or "Servicio / Obligación")[:120]
+        if target.get("is_shared") and target.get("shared_payer_mode") == "split_only_mine":
+            s_people = max(2, int(target.get("shared_people") or 2))
+            eff_tx_cents = max(1, int(round(amount_cents / s_people)))
+            eff_concept = f"{eff_concept} (Compartido 1/{s_people})"[:120]
         tx_payload = {
             "kind": "expense",
-            "amount_cents": amount_cents,
+            "amount_cents": eff_tx_cents,
             "category": "survival",
-            "concept": str(target.get("name") or "Servicio / Obligación")[:120],
+            "concept": eff_concept,
             "date": conf_date,
             "obligation_id": rid,
         }
         if acc_id:
             tx_payload["account_id"] = acc_id
         tx = self.treasury_save_tx(state, tx_payload)
+        target["status"] = "paid"
+        target["paid_ym"] = conf_ym
+        target["confirmation_status"] = "confirmed"
+        target["tx_id"] = tx["id"]
         return {"item": target, "item_type": "obligation", "transaction": tx}
 
     # ------------------------------------------------------------------
@@ -7603,8 +7735,13 @@ class CommandEngine:
         default_acc = str(payload.get("account_id") or "").strip()[:64] or None
         skip_duplicates = bool(payload.get("skip_duplicates", True))
         tr = state["treasury"]
-        existing_pairs: set[tuple[str, int, str]] = {
-            (str(t.get("date") or "")[:10], abs(int(t.get("amount_cents") or 0)), str(t.get("kind") or "expense"))
+        existing_pairs: set[tuple[str, int, str, str]] = {
+            (
+                str(t.get("date") or "")[:10],
+                abs(int(t.get("amount_cents") or 0)),
+                str(t.get("kind") or "expense"),
+                str(t.get("concept") or "").strip().lower()[:60],
+            )
             for t in (tr.get("transactions") or [])
             if isinstance(t, dict) and not t.get("deleted_at")
         }
@@ -7621,14 +7758,14 @@ class CommandEngine:
             _parse_iso_date(d_iso, "import.date")
             kind = "income" if str(row.get("kind") or "expense") == "income" else "expense"
             amt = validate_cents(int(row.get("amount_cents") or 0), allow_zero=False, allow_negative=False)
-            key = (d_iso, amt, kind)
+            concept = validate_short_text(row.get("concept") or "Movimiento importado", "import.concept", max_len=160)
+            key = (d_iso, amt, kind, concept.strip().lower()[:60])
             if skip_duplicates and key in existing_pairs:
                 skipped_dups += 1
                 continue
-            concept = validate_short_text(row.get("concept") or "Movimiento importado", "import.concept", max_len=160)
-            cat = str(row.get("category") or ("salary" if kind == "income" else "general")).strip()
+            cat = str(row.get("category") or "general").strip()
             if cat not in valid_cats:
-                cat = "salary" if kind == "income" else "general"
+                cat = "general"
             acc_id = str(row.get("account_id") or default_acc or "").strip()[:64] or None
             tx_payload: dict[str, Any] = {
                 "kind": kind,
@@ -9187,18 +9324,44 @@ class MarketDataService:
         raw = self._http_get_bytes(url, accept="application/json")
         return json.loads(raw.decode("utf-8"))
 
+    @staticmethod
+    def _is_safe_public_host(raw_url: str) -> bool:
+        try:
+            parsed = urllib.parse.urlparse(str(raw_url or "").strip())
+            if parsed.scheme != "https":
+                return False
+            host = (parsed.hostname or "").strip().lower()
+            if not host or host in {"localhost", "0.0.0.0"} or host.endswith(".local"):
+                return False
+            infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            if not infos:
+                return False
+            for info in infos:
+                ip_str = info[4][0]
+                ip_obj = ipaddress.ip_address(ip_str)
+                if (
+                    ip_obj.is_private
+                    or ip_obj.is_loopback
+                    or ip_obj.is_link_local
+                    or ip_obj.is_multicast
+                    or ip_obj.is_reserved
+                    or ip_obj.is_unspecified
+                ):
+                    return False
+            return True
+        except Exception:
+            return False
+
     def _download_image_as_data_url(self, raw_url: str, *, referer: str = "") -> str:
         url = str(raw_url or "").strip()
         if not url:
             return ""
         if url.startswith("data:image/"):
             return url
-        if not url.startswith("https://"):
+        if not url.startswith("https://") or not self._is_safe_public_host(url):
             return ""
         parsed = urllib.parse.urlparse(url)
         host = (parsed.hostname or "").lower()
-        if not host or host in {"localhost", "127.0.0.1", "0.0.0.0"} or host.startswith("192.168.") or host.startswith("10."):
-            return ""
         eff_referer = referer
         if not eff_referer:
             if "hdslb.com" in host or "bilibili" in host:
@@ -9213,9 +9376,18 @@ class MarketDataService:
         }
         if eff_referer:
             headers["Referer"] = eff_referer
+        checker = self._is_safe_public_host
+
+        class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers_r, newurl):
+                if not checker(newurl):
+                    raise urllib.error.URLError("Unsafe redirect blocked")
+                return super().redirect_request(req, fp, code, msg, headers_r, newurl)
+
         try:
+            opener = urllib.request.build_opener(_SafeRedirectHandler())
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=4.5) as resp:
+            with opener.open(req, timeout=4.5) as resp:
                 raw = resp.read(600 * 1024 + 1)
                 if len(raw) > 600 * 1024 or not raw:
                     return ""
@@ -9978,19 +10150,6 @@ class MarketDataService:
         }
 
     def _fetch_live(self, kind: str, query: dict[str, Any], stamp: str) -> dict[str, Any]:
-        if kind == "atlas_search":
-            q_raw = str(query.get("q") or "").strip().lower()
-            seeds = [
-                {"name": "Buenos Aires", "country": "Argentina", "country_code": "AR", "lat": -34.6037, "lon": -58.3816, "timezone": "America/Argentina/Buenos_Aires", "utc_offset_hours": -3.0, "temperature_c": 22.4, "population": 15594428},
-                {"name": "Madrid", "country": "España", "country_code": "ES", "lat": 40.4168, "lon": -3.7038, "timezone": "Europe/Madrid", "utc_offset_hours": 1.0, "temperature_c": 16.2, "population": 3266126},
-                {"name": "Nueva York", "country": "Estados Unidos", "country_code": "US", "lat": 40.7128, "lon": -74.006, "timezone": "America/New_York", "utc_offset_hours": -5.0, "temperature_c": 12.8, "population": 8804190},
-                {"name": "Londres", "country": "Reino Unido", "country_code": "GB", "lat": 51.5074, "lon": -0.1278, "timezone": "Europe/London", "utc_offset_hours": 0.0, "temperature_c": 11.4, "population": 8982000},
-                {"name": "Tokio", "country": "Japón", "country_code": "JP", "lat": 35.6762, "lon": 139.6503, "timezone": "Asia/Tokyo", "utc_offset_hours": 9.0, "temperature_c": 18.1, "population": 13960000},
-                {"name": "São Paulo", "country": "Brasil", "country_code": "BR", "lat": -23.5505, "lon": -46.6333, "timezone": "America/Sao_Paulo", "utc_offset_hours": -3.0, "temperature_c": 24.5, "population": 12325232},
-            ]
-            matched = [s for s in seeds if q_raw in s["name"].lower() or q_raw in s["country"].lower() or q_raw == s["country_code"].lower()]
-            return {"query": str(query.get("q") or ""), "results": matched or seeds[:3]}
-
         if kind == "fintech_yields":
             prev_ars = query.get("prev_ars_tna")
             prev_usd = query.get("prev_usd_tna")
@@ -10481,7 +10640,7 @@ class MarketDataService:
         elif kind == "image_proxy":
             raw_url = validate_short_text(payload.get("url") or "", "url", max_len=600)
             query["url"] = raw_url
-            cache_key = f"imgproxy:{hash(raw_url)}"
+            cache_key = f"imgproxy:{hashlib.sha256(raw_url.encode('utf-8')).hexdigest()[:24]}"
         elif kind == "gacha_info":
             raw_game = validate_short_text(payload.get("game") or payload.get("code") or "sr", "game", max_len=40).lower()
             alias_map = {
@@ -10618,7 +10777,7 @@ class AegisBridge(QObject):
         op_media = state.get("operator") if isinstance(state, dict) else None
         if isinstance(op_media, dict):
             base_dir = self._storage.paths.base_dir
-            root_dir = base_dir.parent.parent if base_dir.parent.name == "accounts" else base_dir
+            root_dir = base_dir.parent.parent if base_dir.parent.name in {"accounts", "cloud_profiles"} else base_dir
             fallback_media_dir = root_dir / "data" / "media"
             cfg_prof = cfg.get("profile") if isinstance(cfg.get("profile"), dict) else None
             for mk in ("avatar_data_url", "banner_data_url"):
@@ -10684,18 +10843,24 @@ class AegisBridge(QObject):
                     for it in mt_items:
                         if not isinstance(it, dict):
                             continue
+                        raw_pf = str(it.get("poster_file") or "").strip()
                         rel_p = str(it.get("poster_rel") or it.get("poster") or "").replace("\\", "/").strip()
-                        if "posters/" in rel_p:
-                            fname = rel_p.split("posters/", 1)[1].strip("/")
-                            if fname and "/" not in fname and not (active_posters / fname).is_file():
-                                for fdir in fallback_dirs:
-                                    src_p = fdir / fname
-                                    if src_p.is_file():
-                                        try:
-                                            _sh.copy2(src_p, active_posters / fname)
-                                        except Exception:
-                                            pass
-                                        break
+                        fname = ""
+                        if raw_pf and "/" not in raw_pf and "\\" not in raw_pf:
+                            fname = raw_pf
+                        elif "posters/" in rel_p:
+                            cand_fn = rel_p.split("posters/", 1)[1].strip("/")
+                            if cand_fn and "/" not in cand_fn:
+                                fname = cand_fn
+                        if fname and not (active_posters / fname).is_file():
+                            for fdir in fallback_dirs:
+                                src_p = fdir / fname
+                                if src_p.is_file():
+                                    try:
+                                        _sh.copy2(src_p, active_posters / fname)
+                                    except Exception:
+                                        pass
+                                    break
         except Exception:
             pass
         posters_base_url = QUrl.fromLocalFile(str(self._storage.paths.posters_dir)).toString().rstrip("/")
@@ -11653,7 +11818,7 @@ class AegisBridge(QObject):
                 rec_key = str(payload.get("recovery_key") or "").strip()
                 if not rec_key:
                     raise SecurityViolationError("EMPTY_SECRET", "No hay Clave de Recuperación para exportar.")
-                dest_raw = str(payload.get("dest_path") or "").strip()
+                dest_raw = "" if self._window is not None else str(payload.get("dest_path") or "").strip()
                 if not dest_raw:
                     docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
                     default_file = str(Path(docs) / f"Apex_Clave_Recuperacion_{today_local_str()}.txt")
@@ -11681,7 +11846,7 @@ class AegisBridge(QObject):
                 return self._ok({"canceled": False, "path": str(target)})
             if clean_action == "vault.export":
                 passphrase = str(payload.get("passphrase") or "")
-                dest_raw = str(payload.get("dest_path") or "").strip()
+                dest_raw = "" if self._window is not None else str(payload.get("dest_path") or "").strip()
                 if not dest_raw:
                     docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
                     default_file = str(Path(docs) / f"Apex_Boveda_{today_local_str()}.apexvault")
@@ -11703,7 +11868,7 @@ class AegisBridge(QObject):
                 })
             if clean_action == "vault.restore":
                 passphrase = str(payload.get("passphrase") or "")
-                src_raw = str(payload.get("src_path") or "").strip()
+                src_raw = "" if self._window is not None else str(payload.get("src_path") or "").strip()
                 if not src_raw:
                     docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
                     chosen, _ = QFileDialog.getOpenFileName(
@@ -11858,6 +12023,8 @@ class AegisBridge(QObject):
                 "treasury.transaction.add",
                 "treasury.tx.create",
                 "treasury.transaction.create",
+                "treasury.tx.add",
+                "treasury.add_tx",
             }:
                 extra["transaction"] = self._engine.treasury_save_tx(state, payload)
             elif clean_action == "treasury.export_xlsx":
@@ -12044,7 +12211,8 @@ class AegisBridge(QObject):
                 )
                 if not chosen:
                     return self._ok({"canceled": True})
-                p = Path(chosen)
+                p = Path(chosen).resolve()
+                self._last_picked_import_path = str(p)
                 return self._ok({"canceled": False, "file_path": str(p), "filename": p.name})
             elif clean_action == "entertainment.import.preview":
                 mode = str(payload.get("mode") or "file").strip().lower()
@@ -12061,6 +12229,8 @@ class AegisBridge(QObject):
                         raw_bytes = base64.b64decode(raw_b64)
                     elif file_path_raw:
                         fp = Path(file_path_raw).resolve()
+                        if self._window is not None and str(fp) != getattr(self, "_last_picked_import_path", None):
+                            raise SecurityViolationError("FORBIDDEN_PATH", "Seleccioná el archivo mediante el selector nativo.")
                         if not fp.is_file():
                             raise SecurityViolationError("NOT_FOUND", "Archivo de importación no encontrado.")
                         raw_bytes = fp.read_bytes()
@@ -12158,7 +12328,7 @@ class AegisBridge(QObject):
                 default_fn = re.sub(r'[<>:"/\\|?*]+', "_", default_fn)
                 if not default_fn.lower().endswith(".pdf"):
                     default_fn += ".pdf"
-                dest_raw = str(payload.get("dest_path") or "").strip()
+                dest_raw = "" if self._window is not None else str(payload.get("dest_path") or "").strip()
                 if not dest_raw:
                     docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
                     chosen, _ = QFileDialog.getSaveFileName(
@@ -12185,7 +12355,7 @@ class AegisBridge(QObject):
                 default_fn = re.sub(r'[<>:"/\\|?*]+', "_", default_fn)
                 if not default_fn.lower().endswith(".docx"):
                     default_fn += ".docx"
-                dest_raw = str(payload.get("dest_path") or "").strip()
+                dest_raw = "" if self._window is not None else str(payload.get("dest_path") or "").strip()
                 if not dest_raw:
                     docs = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation) or str(Path.home())
                     chosen, _ = QFileDialog.getSaveFileName(
@@ -12750,7 +12920,7 @@ class AegisBridge(QObject):
             ext = src_path.suffix.lower().lstrip(".")
             if ext not in {"pdf", "png", "jpg", "jpeg", "webp"}:
                 raise SecurityViolationError("INVALID_FILE", "Solo se permiten PDF, PNG, JPG o WEBP.")
-            att_dir = self._storage.paths.data_dir / "attachments"
+            att_dir = self._storage.paths.base_dir / "attachments"
             att_dir.mkdir(parents=True, exist_ok=True)
             fname = f"att-{new_uuid()[:12]}.{ext}"
             dest = ensure_path_within(att_dir / fname, att_dir)
@@ -12781,8 +12951,8 @@ class AegisBridge(QObject):
             clean_rel = str(rel_path or "").replace("\\", "/").strip()
             if not clean_rel.startswith("attachments/"):
                 raise SecurityViolationError("INVALID_PATH", "Ruta de adjunto inválida.")
-            att_dir = self._storage.paths.data_dir / "attachments"
-            target = ensure_path_within(self._storage.paths.data_dir / clean_rel, att_dir)
+            att_dir = self._storage.paths.base_dir / "attachments"
+            target = ensure_path_within(self._storage.paths.base_dir / clean_rel, att_dir)
             if not target.is_file():
                 raise SecurityViolationError("NOT_FOUND", "Archivo adjunto no encontrado en disco.")
             if hasattr(os, "startfile"):
@@ -13034,7 +13204,7 @@ class AegisBridge(QObject):
                 return self._ok({"crop_data_url": ""})
             media_dir = self._storage.paths.media_dir
             base_dir = self._storage.paths.base_dir
-            root_dir = base_dir.parent.parent if base_dir.parent.name == "accounts" else base_dir
+            root_dir = base_dir.parent.parent if base_dir.parent.name in {"accounts", "cloud_profiles"} else base_dir
             candidates = [media_dir / fname, root_dir / "data" / "media" / fname]
             found: Path | None = None
             for cand in candidates:
@@ -13310,7 +13480,12 @@ class AegisBridge(QObject):
                 keep = max(3, min(20, int(opts.get("keep_backups", 5) or 5)))
                 if hasattr(self._storage, "prune_backups"):
                     res_prune = self._storage.prune_backups(keep_latest=keep)
-                    pruned_backups = int(res_prune.get("removed", 0)) if isinstance(res_prune, dict) else 0
+                    if isinstance(res_prune, int):
+                        pruned_backups = res_prune
+                    elif isinstance(res_prune, dict):
+                        pruned_backups = int(res_prune.get("removed", 0))
+                    else:
+                        pruned_backups = 0
 
             after = self._compute_cache_stats()
             freed = max(0, before["total_bytes"] - after["total_bytes"])
@@ -13328,7 +13503,7 @@ class AegisBridge(QObject):
 
     def _local_display_prefs_dir(self) -> Path:
         base_dir = self._storage.paths.base_dir
-        return base_dir.parent.parent if base_dir.parent.name == "accounts" else base_dir
+        return base_dir.parent.parent if base_dir.parent.name in {"accounts", "cloud_profiles"} else base_dir
 
     @Slot(result=str)
     def get_display_prefs(self) -> str:
@@ -13582,7 +13757,7 @@ class AegisBridge(QObject):
         if str(sec.get("notes") or "").strip():
             existing_notes = str(prim.get("notes") or "").strip()
             if str(sec["notes"]).strip() not in existing_notes:
-                prim["notes"] = f"{existing_notes} · {sec['notes']}".strip(" ·")[:600]
+                prim["notes"] = f"{existing_notes} · {sec['notes']}".strip(" ·")[:500]
         prim["updated_at"] = now_local_iso()
 
         reassigned = {"transactions": 0, "shared_debts": 0, "stock_loans": 0, "boardgame_loans": 0, "matches": 0}
@@ -13594,6 +13769,8 @@ class AegisBridge(QObject):
         for sd in (tr.get("shared_debts") or []):
             if isinstance(sd, dict) and sd.get("contact_id") == secondary_id:
                 sd["contact_id"] = primary_id
+                if sd.get("person") == sec.get("name"):
+                    sd["person"] = prim.get("name")
                 if sd.get("person_name") == sec.get("name"):
                     sd["person_name"] = prim.get("name")
                 reassigned["shared_debts"] += 1
@@ -13622,8 +13799,10 @@ class AegisBridge(QObject):
                 if changed_m:
                     reassigned["matches"] += 1
 
-        # Quitar contacto secundario (también de treasury.frequent_contacts legado si existe)
+        # Quitar contacto secundario de state["contacts"], treasury["contacts"] y legacy frequent_contacts
         state["contacts"] = [c for c in contacts if not (isinstance(c, dict) and c.get("id") == secondary_id)]
+        if isinstance(tr.get("contacts"), list):
+            tr["contacts"] = [c for c in tr["contacts"] if not (isinstance(c, dict) and c.get("id") == secondary_id)]
         if isinstance(tr.get("frequent_contacts"), list):
             tr["frequent_contacts"] = [c for c in tr["frequent_contacts"] if not (isinstance(c, dict) and c.get("id") == secondary_id)]
         return {"merged_into": prim, "removed_id": secondary_id, "reassigned": reassigned}
@@ -13713,12 +13892,23 @@ class AegisBridge(QObject):
             cache_path = self._storage.paths.base_dir / "dollar_cache.json"
             if cache_path.is_file():
                 raw = json.loads(cache_path.read_text(encoding="utf-8"))
-                items = raw.get("items") if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
-                for it in items:
-                    if isinstance(it, dict) and str(it.get("casa", "")).lower() in {"oficial", "mep", "blue"}:
-                        v = float(it.get("venta") or it.get("compra") or 0)
+                quotes = raw.get("quotes") if isinstance(raw, dict) else None
+                if isinstance(quotes, dict):
+                    for key in ("mep", "blue", "oficial"):
+                        val = quotes.get(key)
+                        if isinstance(val, dict):
+                            v = float(val.get("venta") or val.get("compra") or 0)
+                        else:
+                            v = float(val or 0)
                         if v > 0:
                             return v
+                items = quotes if isinstance(quotes, list) else (raw.get("items") if isinstance(raw, dict) else (raw if isinstance(raw, list) else []))
+                if isinstance(items, list):
+                    for it in items:
+                        if isinstance(it, dict) and str(it.get("casa", "")).lower() in {"oficial", "mep", "blue"}:
+                            v = float(it.get("venta") or it.get("compra") or 0)
+                            if v > 0:
+                                return v
         except Exception:
             pass
         return 1000.0

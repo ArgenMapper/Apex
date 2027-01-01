@@ -111,6 +111,12 @@ def register_strata_file_association(icon_path: Path | None = None) -> bool:
         if getattr(sys, "frozen", False):
             open_cmd = f'"{Path(sys.executable).resolve()}" "%1"'
         else:
+            primary_exe = (
+                Path(os.environ.get("LOCALAPPDATA", ""))
+                / "Programs"
+                / "Apex"
+                / "AEGIS_Terminal.exe"
+            )
             installed_exe = (
                 Path(os.environ.get("LOCALAPPDATA", ""))
                 / "Programs"
@@ -118,7 +124,9 @@ def register_strata_file_association(icon_path: Path | None = None) -> bool:
                 / "AEGIS_Terminal.exe"
             )
             dist_exe = _APP_ROOT / "dist" / "AEGIS_Terminal" / "AEGIS_Terminal.exe"
-            if installed_exe.is_file():
+            if primary_exe.is_file():
+                open_cmd = f'"{primary_exe.resolve()}" "%1"'
+            elif installed_exe.is_file():
                 open_cmd = f'"{installed_exe.resolve()}" "%1"'
             elif dist_exe.is_file():
                 open_cmd = f'"{dist_exe.resolve()}" "%1"'
@@ -386,7 +394,7 @@ class AegisMainWindow(QMainWindow):
         self._profile.setPersistentCookiesPolicy(
             QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies
         )
-        root_dir = base_dir.parent.parent if base_dir.parent.name == "accounts" else base_dir
+        root_dir = base_dir.parent.parent if base_dir.parent.name in {"accounts", "cloud_profiles"} else base_dir
         self._interceptor = LocalOnlyUrlInterceptor(
             UI_DIR,
             self._profile,
@@ -540,10 +548,13 @@ class AegisMainWindow(QMainWindow):
         if not isinstance(prefs, dict):
             return
         widget = getattr(self, "_strata_widget", None)
-        if widget is not None and getattr(widget, "_loaded", False) and hasattr(widget, "webview"):
-            widget.webview.page().runJavaScript(
-                f"if (window.__aegisApplyStrataPrefs) window.__aegisApplyStrataPrefs({json.dumps(prefs)});"
-            )
+        if widget is not None:
+            if hasattr(widget, "apply_host_prefs"):
+                widget.apply_host_prefs(prefs)
+            elif getattr(widget, "_loaded", False) and hasattr(widget, "webview"):
+                widget.webview.page().runJavaScript(
+                    f"if (window.__aegisApplyStrataPrefs) window.__aegisApplyStrataPrefs({json.dumps(prefs)});"
+                )
 
     def sync_strata_cloud_session(self, *, fast_only: bool = False) -> dict[str, Any]:
         """Propaga la sesión autenticada actual de AEGIS (user, access_token, plan_tier) al WebView de Strata."""
@@ -791,7 +802,7 @@ class AegisMainWindow(QMainWindow):
             return True
         if alt and not ctrl and not meta and key == Qt.Key.Key_QuoteLeft:
             return True
-        if ctrl and alt and not meta and key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_S, Qt.Key.Key_Space):
+        if ctrl and alt and not meta and key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_S):
             return True
         return False
 
@@ -813,12 +824,14 @@ class AegisMainWindow(QMainWindow):
             if etype == QEvent.Type.KeyPress:
                 if key in (Qt.Key.Key_Control, Qt.Key.Key_Alt) and ctrl and alt and not meta and not is_alt_gr:
                     vk = getattr(event, "nativeVirtualKey", lambda: 0)()
-                    if vk != 0xA5:  # 0xA5 = VK_RMENU (AltGr en teclados ES)
+                    qc_active = bool(getattr(self, "_quick_capture", None) and self._quick_capture.isVisible())
+                    if vk != 0xA5 and not qc_active:  # 0xA5 = VK_RMENU (AltGr en teclados ES)
                         self._ctrl_alt_chord_armed = True
                 elif key not in (Qt.Key.Key_Control, Qt.Key.Key_Alt, Qt.Key.Key_Shift):
                     self._ctrl_alt_chord_armed = False
             elif etype == QEvent.Type.KeyRelease and key in (Qt.Key.Key_Control, Qt.Key.Key_Alt):
-                if getattr(self, "_ctrl_alt_chord_armed", False) and not meta and not is_alt_gr:
+                qc_active = bool(getattr(self, "_quick_capture", None) and self._quick_capture.isVisible())
+                if not qc_active and getattr(self, "_ctrl_alt_chord_armed", False) and not meta and not is_alt_gr:
                     self._ctrl_alt_chord_armed = False
                     QTimer.singleShot(0, self.quick_toggle_strata)
                     event.accept()
@@ -1612,7 +1625,7 @@ def run_app(
                     conn.waitForBytesWritten(250)
                     conn.close()
                     ipc_server.close()
-                    window.close()
+                    window.request_real_quit()
                     lock_file.unlock()
                     app.quit()
                 else:

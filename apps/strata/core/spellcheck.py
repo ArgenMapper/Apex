@@ -9,7 +9,7 @@ sugerencias ordenadas por distancia de edición, acentuación y sustituciones fo
 from __future__ import annotations
 
 import gzip
-import pickle
+import json
 import re
 import struct
 import threading
@@ -310,7 +310,7 @@ class StrataSpellEngine:
         return self._ready
 
     def _cache_file(self) -> Path:
-        return writable_app_dir() / f"spell_vocab_v{_CACHE_VERSION}.pkl.gz"
+        return writable_app_dir() / f"spell_vocab_v{_CACHE_VERSION}.json.gz"
 
     def _build_indexes(self) -> None:
         self._es_vocab.update(_EXTRA_VALID_ES)
@@ -342,8 +342,8 @@ class StrataSpellEngine:
 
             if cache_path.is_file():
                 try:
-                    with gzip.open(cache_path, "rb") as fh:
-                        payload = pickle.load(fh)
+                    with gzip.open(cache_path, "rt", encoding="utf-8") as fh:
+                        payload = json.load(fh)
                     if (
                         isinstance(payload, dict)
                         and payload.get("version") == _CACHE_VERSION
@@ -352,8 +352,8 @@ class StrataSpellEngine:
                     ):
                         self._es_vocab = set(payload["es_vocab"])
                         self._en_vocab = set(payload["en_vocab"])
-                        self._es_rep = list(payload.get("es_rep") or [])
-                        self._en_rep = list(payload.get("en_rep") or [])
+                        self._es_rep = [tuple(p) for p in (payload.get("es_rep") or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+                        self._en_rep = [tuple(p) for p in (payload.get("en_rep") or []) if isinstance(p, (list, tuple)) and len(p) == 2]
                         self._build_indexes()
                         self._ready = True
                         return
@@ -370,19 +370,19 @@ class StrataSpellEngine:
 
             try:
                 cache_path.parent.mkdir(parents=True, exist_ok=True)
-                with gzip.open(cache_path, "wb", compresslevel=4) as fh:
-                    pickle.dump(
+                with gzip.open(cache_path, "wt", encoding="utf-8", compresslevel=4) as fh:
+                    json.dump(
                         {
                             "version": _CACHE_VERSION,
                             "es_mtime": es_bdic.stat().st_mtime if es_bdic.is_file() else 0,
                             "en_mtime": en_bdic.stat().st_mtime if en_bdic.is_file() else 0,
-                            "es_vocab": self._es_vocab,
-                            "en_vocab": self._en_vocab,
-                            "es_rep": self._es_rep,
-                            "en_rep": self._en_rep,
+                            "es_vocab": sorted(self._es_vocab),
+                            "en_vocab": sorted(self._en_vocab),
+                            "es_rep": [list(p) for p in self._es_rep],
+                            "en_rep": [list(p) for p in self._en_rep],
                         },
                         fh,
-                        protocol=pickle.HIGHEST_PROTOCOL,
+                        ensure_ascii=False,
                     )
             except Exception:
                 pass

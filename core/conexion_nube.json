@@ -4,7 +4,7 @@
   "url": "https://njuwgsgzgvwprmdxyaoe.supabase.co",
   "public_key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5qdXdnc2d6Z3Z3cHJtZHh5YW9lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTIyOTU5MzQsImV4cCI6MjEwNzg3MTkzNH0.Rpe2rErRmNaRYt4c47hBabG9_hlkZ5i2exABA1FdFM8",
   "publishable_key": "sb_publishable_ijdSQvqDFvM30OQqP3pj5Q_YVjPZr-z",
-  "storage_bucket": "strata-projects",
+  "storage_bucket": "aegis-cloud",
   "google_enabled": false,
   "recovery_enabled": true
 }

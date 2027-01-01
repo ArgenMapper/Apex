@@ -1132,7 +1132,12 @@ export function renderCvStudioModule(container) {
                   type: 'button',
                   class: 'vnext-pill-btn',
                   onClick: async () => {
-                    const ok = await confirmModal(tr(`¿Eliminar la versión "${ver.name}"? (Tu banco maestro no se borra).`, `Delete version "${ver.name}"?`));
+                    const ok = await confirmModal({
+                      title: tr('Eliminar versión', 'Delete version'),
+                      message: tr(`¿Eliminar la versión "${ver.name}"? (Tu banco maestro no se borra).`, `Delete version "${ver.name}"?`),
+                      confirmLabel: tr('Eliminar', 'Delete'),
+                      danger: true,
+                    });
                     if (!ok) return;
                     cvs.versions = cvs.versions.filter((v) => v.id !== ver.id);
                     cvs.active_version_id = cvs.versions[0].id;
@@ -2163,31 +2168,34 @@ export function openPromoteToCvModal({
     const dateVal = String(dateInput.value || '').trim();
     const detVal = String(detailsInput.value || '').trim();
 
-    const cvs = ensureCvStudioState(store.commandState);
-    const mp = cvs.master_profile;
-    const newId = newLocalId(sec.slice(0, 3));
-
-    let created = null;
-    if (sec === 'experience') {
-      created = { id: newId, role: titleVal, company: orgVal, start_date: dateVal, end_date: '', is_current: false, location: '', bullets: detVal };
-    } else if (sec === 'education') {
-      created = { id: newId, degree: titleVal, institution: orgVal, start_date: dateVal, end_date: '', is_current: false, location: '', details: detVal };
-    } else if (sec === 'certifications') {
-      created = { id: newId, name: titleVal, issuer: orgVal, date: dateVal, credential: detVal.slice(0, 200) };
-    } else {
-      created = { id: newId, name: titleVal, role: orgVal, date: dateVal, is_current: false, url: '', description: detVal };
-    }
-
-    mp[sec] = [created, ...(Array.isArray(mp[sec]) ? mp[sec] : [])];
-    const activeVer = cvs.versions.find((v) => v.id === cvs.active_version_id) || cvs.versions[0];
-    if (activeVer) {
-      activeVer.selected_ids = activeVer.selected_ids || {};
-      const prevIds = Array.isArray(activeVer.selected_ids[sec]) ? activeVer.selected_ids[sec] : [];
-      activeVer.selected_ids[sec] = [newId, ...prevIds];
-      activeVer.updated_at = new Date().toISOString().slice(0, 19);
-    }
-
     try {
+      const cvs = ensureClientCvStudio();
+      const mp = cvs.master_profile;
+      const newId = newLocalId(sec.slice(0, 3));
+
+      let created = null;
+      if (sec === 'experience') {
+        created = { id: newId, role: titleVal, company: orgVal, start_date: dateVal, end_date: '', is_current: false, location: '', bullets: detVal };
+      } else if (sec === 'education') {
+        created = { id: newId, degree: titleVal, institution: orgVal, start_date: dateVal, end_date: '', is_current: false, location: '', details: detVal };
+      } else if (sec === 'certifications') {
+        created = { id: newId, name: titleVal, issuer: orgVal, date: dateVal, credential: detVal.slice(0, 200) };
+      } else {
+        created = { id: newId, name: titleVal, role: orgVal, date: dateVal, is_current: false, url: '', description: detVal };
+      }
+
+      const existingItems = Array.isArray(mp[sec]) ? mp[sec] : [];
+      mp[sec] = [created, ...existingItems];
+      const activeVer = cvs.versions.find((v) => v.id === cvs.active_version_id) || cvs.versions[0];
+      if (activeVer) {
+        activeVer.selected_ids = activeVer.selected_ids || {};
+        const prevIds = Array.isArray(activeVer.selected_ids[sec])
+          ? activeVer.selected_ids[sec]
+          : existingItems.map((it) => it?.id).filter(Boolean);
+        activeVer.selected_ids[sec] = [newId, ...prevIds];
+        activeVer.updated_at = new Date().toISOString().slice(0, 19);
+      }
+
       await dispatchAction('cv.save', { cv_studio: cvs }, { recordUndo: true });
       closeModal();
       showToast(tr('✓ Promovido al Banco Maestro de CV Studio.', '✓ Promoted to CV Studio Master Bank.'), 'success', 2600);

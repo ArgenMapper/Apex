@@ -95,9 +95,16 @@
     if (!text) return null;
     const isIncome = text.startsWith('+');
     const cleaned = text.replace(/^[+-]\s*/, '');
-    const m = cleaned.match(/\$?\s*(\d+(?:[.,]\d{1,2})?)/);
+    const m = cleaned.match(/\$?\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
     if (!m) return null;
-    const rawNum = m[1].replace(',', '.');
+    let rawNum = m[1];
+    if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(rawNum)) {
+      rawNum = rawNum.replace(/\./g, '').replace(',', '.');
+    } else if (/^\d{1,3}(?:\.\d{3})+$/.test(rawNum)) {
+      rawNum = rawNum.replace(/\./g, '');
+    } else {
+      rawNum = rawNum.replace(',', '.');
+    }
     const amountCents = Math.round(parseFloat(rawNum) * 100);
     if (!Number.isFinite(amountCents) || amountCents <= 0) return null;
     const concept = cleaned.replace(m[0], '').trim() || (isIncome ? 'Ingreso rápido' : 'Gasto rápido');
@@ -594,11 +601,10 @@
           showToast(`Cola enviada (${state.queue.length} cambios). Sincronizá en Apex PC.`);
         }
       }
-      // 2. Descargar snapshot más reciente desde Apex Desktop
+      // 2. Descargar snapshot más reciente desde Apex Desktop, limpiar acked_op_ids y reaplicar cola pendiente
       const latest = await fetchCloudMobileSnapshot();
       if (latest) {
-        state.snapshot = latest;
-        persistSnapshot();
+        await applyDownloadedSnapshotPreservingPendingOps(latest);
         showToast('Datos actualizados desde Supabase.');
       } else {
         showToast('Conectado · Subí un Push desde Apex PC para ver tus datos.');
@@ -1221,11 +1227,21 @@
     const searchBar = el('input', {
       type: 'search',
       class: 'm-input',
+      'data-mobile-media-search': '1',
       placeholder: 'Buscar serie, anime, película o plataforma…',
       value: state.mediaSearch,
       onInput: (e) => {
-        state.mediaSearch = e.target.value;
+        const val = e.target.value;
+        const pos = e.target.selectionStart;
+        state.mediaSearch = val;
         render();
+        const nextInp = document.querySelector('[data-mobile-media-search="1"]');
+        if (nextInp) {
+          nextInp.focus();
+          try {
+            if (typeof pos === 'number') nextInp.setSelectionRange(pos, pos);
+          } catch {}
+        }
       },
     });
 
@@ -1540,7 +1556,21 @@
               'div',
               { class: 'm-chips' },
               g.players.length > 2
-                ? el('button', { type: 'button', class: 'm-chip', onClick: () => { g.players.pop(); render(); } }, '− Jug.')
+                ? el('button', {
+              type: 'button',
+              class: 'm-chip',
+              onClick: () => {
+                const removedIdx = g.players.length - 1;
+                g.players.pop();
+                if (g.scores && typeof g.scores === 'object') {
+                  const prefix = `${removedIdx}:`;
+                  for (const k of Object.keys(g.scores)) {
+                    if (k.startsWith(prefix)) delete g.scores[k];
+                  }
+                }
+                render();
+              },
+            }, '− Jug.')
                 : null,
               g.players.length < 6
                 ? el('button', { type: 'button', class: 'm-chip is-active', onClick: () => { g.players.push(`Jug. ${g.players.length + 1}`); render(); } }, '+ Jug.')
@@ -1823,6 +1853,11 @@
           noteInp.value = parsed.concept;
           selectedCat = parsed.category;
           paintCats();
+          const segBtns = kindSeg.querySelectorAll('.m-seg-btn');
+          if (segBtns.length >= 2) {
+            segBtns[0].classList.toggle('is-active', txKind === 'expense');
+            segBtns[1].classList.toggle('is-active', txKind === 'income');
+          }
         }
       });
 
@@ -1972,9 +2007,18 @@
                     state.accessToken = '';
                     state.refreshToken = '';
                     state.user = null;
+                    state.snapshot = emptySnapshot();
+                    state.queue = [];
                     persistSession();
+                    try {
+                      window.localStorage?.removeItem(SNAPSHOT_KEY);
+                      window.localStorage?.removeItem(QUEUE_KEY);
+                    } catch {}
+                    try {
+                      if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase(IDB_NAME);
+                    } catch {}
                     state.openSheet = null;
-                    showToast('Sesión cerrada.');
+                    showToast('Sesión cerrada y datos locales limpiados.');
                     render();
                   },
                 }, 'Cerrar sesión'),
@@ -2031,6 +2075,20 @@
           },
           state.syncing ? '⏳' : '🔄',
           pendingCount > 0 ? el('span', { class: 'm-sync-badge m-num', 'data-mobile-queue-count': String(pendingCount) }, String(pendingCount)) : null
+        ),
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'm-icon-btn',
+            'data-mobile-account-btn': '1',
+            title: state.user ? `Cuenta: ${state.user.email || 'Conectada'}` : 'Conectar cuenta',
+            onClick: () => {
+              state.openSheet = 'auth';
+              render();
+            },
+          },
+          state.user ? '👤' : '🔐'
         ),
         el(
           'button',
@@ -2123,6 +2181,41 @@
     render();
   };
 
+  async function applyDownloadedSnapshotPreservingPendingOps(latest) {
+    if (!latest || typeof latest !== 'object') return;
+    const acked = new Set(Array.isArray(latest.acked_op_ids) ? latest.acked_op_ids.map(String) : []);
+    if (acked.size > 0 && state.queue.length > 0) {
+      state.queue = state.queue.filter((op) => !op?.op_id || !acked.has(String(op.op_id)));
+      await saveQueueDurable(state.queue);
+    }
+    state.snapshot = latest;
+    // Reaplicar optimísticamente operaciones pendientes aún no confirmadas por Desktop
+    const fin = state.snapshot.finance;
+    if (fin && Array.isArray(state.queue)) {
+      for (const op of state.queue) {
+        const d = op?.payload;
+        if (!d) continue;
+        if (op.type === 'finance.tx.add' && d.amount_cents) {
+          if (!Array.isArray(fin.recent_transactions)) fin.recent_transactions = [];
+          if (!fin.recent_transactions.some((tx) => tx?.id === d.id)) {
+            fin.recent_transactions.unshift(d);
+            const amt = Number(d.amount_cents || 0);
+            if (d.kind === 'income') {
+              fin.net_balance_cents = Number(fin.net_balance_cents || 0) + amt;
+              fin.monthly_income_cents = Number(fin.monthly_income_cents || 0) + amt;
+              fin.monthly_net_cents = Number(fin.monthly_net_cents || 0) + amt;
+            } else if (d.kind === 'expense') {
+              fin.net_balance_cents = Number(fin.net_balance_cents || 0) - amt;
+              fin.monthly_expense_cents = Number(fin.monthly_expense_cents || 0) + amt;
+              fin.monthly_net_cents = Number(fin.monthly_net_cents || 0) - amt;
+            }
+          }
+        }
+      }
+    }
+    persistSnapshot();
+  }
+
   async function boot() {
     loadPrefs();
     state.queue = await loadQueueDurable();
@@ -2130,14 +2223,14 @@
     const hasSession = loadPersistedSession();
     render();
 
-    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+    const isAndroidLocalAsset = window.location.hostname === 'appassets.androidplatform.net';
+    if (!isAndroidLocalAsset && 'serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
       navigator.serviceWorker.register('./service-worker.js').catch(() => {});
     }
     if (hasSession && navigator.onLine) {
       const fresh = await fetchCloudMobileSnapshot();
       if (fresh) {
-        state.snapshot = fresh;
-        persistSnapshot();
+        await applyDownloadedSnapshotPreservingPendingOps(fresh);
         render();
       }
     }

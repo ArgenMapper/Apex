@@ -117,6 +117,10 @@ def resolve_obligation_due_date_for_ym(
     else:
         ym_key = str(ym).strip()
         year, month = int(ym_key[:4]), int(ym_key[5:7])
+        if not (1 <= month <= 12):
+            today = dt.date.today()
+            year, month = today.year, today.month
+            ym_key = f"{year:04d}-{month:02d}"
 
     # Override puntual de fecha solo para este mes (sin romper meses futuros)
     if isinstance(item, dict):

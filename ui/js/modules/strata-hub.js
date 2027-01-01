@@ -650,7 +650,7 @@ export function renderStrataHubModule(container, tabParams = {}) {
             'data-strata-open-disk': '1',
             onClick: async () => {
               try {
-                const res = await dispatchAction('strata.project.open_dialog', {}, { recordUndo: false, silent: true });
+                const res = await dispatchAction('strata.project.open_dialog', {}, { recordUndo: false, silent: true, timeoutMs: 0 });
                 if (!res?.cancelled) {
                   syncStoreFromRes(res);
                   showToast(tr('Proyecto .strata cargado y Wiki conectada.', '.strata project loaded and Wiki connected.'), 'success', 2000);
@@ -914,10 +914,11 @@ export function renderStrataHubModule(container, tabParams = {}) {
                 title: tr('Quitar de la lista', 'Remove from list'),
                 onClick: async (ev) => {
                   ev.stopPropagation();
-                  const ok = await confirmModal(
-                    tr(`¿Quitar "${p.title}" de la lista reciente? (El archivo y su Wiki se conservan seguros).`, `Remove "${p.title}" from recent list? (The file and its Wiki remain safe).`),
-                    { title: tr('Quitar de recientes', 'Remove from recents'), confirmLabel: tr('Quitar', 'Remove') }
-                  );
+                  const ok = await confirmModal({
+                    title: tr('Quitar de recientes', 'Remove from recents'),
+                    message: tr(`¿Quitar "${p.title}" de la lista reciente? (El archivo y su Wiki se conservan seguros).`, `Remove "${p.title}" from recent list? (The file and its Wiki remain safe).`),
+                    confirmLabel: tr('Quitar', 'Remove'),
+                  });
                   if (!ok) return;
                   const res = await dispatchAction('strata.project.delete', { file_path: p.file_path, from_disk: false }, { recordUndo: false, silent: true });
                   syncStoreFromRes(res);

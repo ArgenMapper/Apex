@@ -37,21 +37,29 @@ let _netWorthDisplayMode = 'financial'; // 'financial' | 'total'
 export function computeTreasuryDebtsCents(tr) {
   let debts = 0;
   for (const inst of Array.isArray(tr?.installments) ? tr.installments : []) {
-    if (!inst) continue;
+    if (!inst || inst.deleted_at || inst.archived) continue;
     const remCuotas = Math.max(0, safeInt(inst.total_cuotas, 0) - safeInt(inst.paid_cuotas, 0));
     debts += remCuotas * Math.max(0, safeInt(inst.cuota_cents, 0));
   }
   for (const loan of Array.isArray(tr?.loans) ? tr.loans : []) {
-    if (!loan || loan.status === 'paid') continue;
-    const remCuotas = Math.max(0, safeInt(loan.total_installments, 0) - safeInt(loan.paid_installments, 0));
-    if (remCuotas > 0 && safeInt(loan.installment_cents, 0) > 0) {
-      debts += remCuotas * safeInt(loan.installment_cents, 0);
-    } else if (safeInt(loan.remaining_cents, 0) > 0) {
-      debts += safeInt(loan.remaining_cents, 0);
+    if (!loan || loan.deleted_at || loan.archived || loan.status === 'paid' || loan.status === 'paid_off') continue;
+    const remBal = loan.remaining_balance_cents;
+    const remLegacy = loan.remaining_cents;
+    if (remBal !== undefined && remBal !== null && safeInt(remBal, 0) > 0) {
+      debts += safeInt(remBal, 0);
+    } else if (safeInt(loan.remaining_installments, 0) > 0 && safeInt(loan.monthly_payment_cents, 0) > 0) {
+      debts += safeInt(loan.remaining_installments, 0) * safeInt(loan.monthly_payment_cents, 0);
+    } else if (remLegacy !== undefined && remLegacy !== null && safeInt(remLegacy, 0) > 0) {
+      debts += safeInt(remLegacy, 0);
+    } else {
+      const remCuotas = Math.max(0, safeInt(loan.total_installments, 0) - safeInt(loan.paid_installments, 0));
+      if (remCuotas > 0 && safeInt(loan.installment_cents, 0) > 0) {
+        debts += remCuotas * safeInt(loan.installment_cents, 0);
+      }
     }
   }
   for (const sd of Array.isArray(tr?.shared_debts) ? tr.shared_debts : []) {
-    if (sd && sd.status === 'pending' && sd.direction === 'i_owe') {
+    if (sd && !sd.deleted_at && sd.status === 'pending' && sd.direction === 'i_owe') {
       debts += Math.max(0, safeInt(sd.amount_cents, 0));
     }
   }
@@ -1207,12 +1215,13 @@ export function buildFinanceVNextOverview({
       animationEasing: isLiveMotion ? 'elasticOut' : 'cubicOut',
       tooltip: {
         show: true,
+        renderMode: 'richText',
         backgroundColor: pal.bg2,
         borderColor: pal.isLight ? 'rgba(27,34,32,0.12)' : 'rgba(255,255,255,0.1)',
         textStyle: { color: pal.text1, fontSize: 12 },
         formatter: () =>
-          `<b>${trText('Salud de Ahorro', 'Savings Health')}: ${privacy ? '••••' : `${gaugePct}%`}</b><br/>` +
-          `${trText('Fórmula', 'Formula')}: ${formulaLabel}<br/>` +
+          `${trText('Salud de Ahorro', 'Savings Health')}: ${privacy ? '••••' : `${gaugePct}%`}\n` +
+          `${trText('Fórmula', 'Formula')}: ${formulaLabel}\n` +
           `${fmt(savedBasisCents)} ÷ ${fmt(monthlyGoalCents)}`,
       },
       series: [

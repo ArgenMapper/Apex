@@ -87,10 +87,15 @@ export function openModal({
 
   const prevFocus = document.activeElement;
   if (!stacked) {
-    // Cerrar pila previa limpia sin perder orden
+    // Cerrar pila previa limpia invocando onClose para evitar fugas/promesas colgadas
     while (_modalStack.length > 0) {
       const stale = _modalStack.pop();
       if (stale?.backdrop?.parentNode) stale.backdrop.remove();
+      if (typeof stale?.onClose === 'function') {
+        try {
+          stale.onClose();
+        } catch (_) {}
+      }
     }
     clear(root);
   } else if (_modalStack.length > 0) {
@@ -249,6 +254,7 @@ export function confirmModal({
       title,
       backdropClass,
       zIndex,
+      stacked: true,
       body: h('p', { style: { margin: '0', lineHeight: '1.55', color: 'var(--text-secondary)' } }, String(message)),
       footer: [cancelBtn, confirmBtn],
       onClose: () => {

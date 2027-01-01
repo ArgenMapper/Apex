@@ -29,17 +29,28 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
       const network = fetch(req)
         .then((resp) => {
           if (resp && resp.ok) {
             const clone = resp.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
+            const putTask = caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
+            event.waitUntil(putTask);
           }
           return resp;
         })
-        .catch(() => cached);
-      return cached || network;
+        .catch(() => {
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            return caches.match('./index.html').then((idx) => idx || new Response('Offline', { status: 503 }));
+          }
+          return new Response('', { status: 503 });
+        });
+      if (cached) {
+        event.waitUntil(network.catch(() => {}));
+        return cached;
+      }
+      return network;
     })
   );
 });

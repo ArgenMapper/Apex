@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 from html import escape
 
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+BLOCKED_TAGS = {"script", "style", "iframe", "object", "embed", "svg", "math", "link", "meta", "base"}
 
 
 class CleanDocument(HTMLParser):
@@ -12,19 +13,30 @@ class CleanDocument(HTMLParser):
         self.stack = []
 
     def handle_starttag(self, tag, attrs):
-        values = dict(attrs); classes = values.get("class", "").split()
+        tag_low = (tag or "").lower()
+        values = dict(attrs); classes = (values.get("class") or "").split()
         evidence = values.get("data-layer-kind") == "evidence"
         ignore = (values.get("data-export") == "ignore" or any(c in classes for c in ("strata-layer-annotation", "layer-block", "note-card", "strata-manual-break"))) and not evidence
-        hidden = (self.stack[-1][1] if self.stack else False) or ignore or tag in ("script", "style")
-        unwrap = evidence or (tag == "span" and "layer-inline" in classes)
+        hidden = (self.stack[-1][1] if self.stack else False) or ignore or tag_low in BLOCKED_TAGS
+        unwrap = evidence or (tag_low == "span" and "layer-inline" in classes)
         # Legacy in-line notes without evidence metadata are annotations, too.
         if "layer-inline" in classes and not evidence:
             hidden = True
         if not hidden and not unwrap:
-            clean = [(k, v) for k, v in attrs if not k.startswith("data-layer") and k != "data-export" and not k.startswith("on")]
+            clean = []
+            for k, v in attrs:
+                k_low = (k or "").lower()
+                if k_low.startswith("data-layer") or k_low == "data-export" or k_low.startswith("on"):
+                    continue
+                val_str = (v or "").strip()
+                if k_low in ("href", "src"):
+                    val_low = "".join(val_str.split()).lower()
+                    if val_low.startswith(("javascript:", "vbscript:", "data:text/html")):
+                        continue
+                clean.append((k, v))
             self.output.append("<" + tag + "".join(f' {k}="{escape(v or "", quote=True)}"' for k, v in clean) + ">")
-        if tag not in VOID:
-            self.stack.append((tag, hidden, unwrap))
+        if tag_low not in VOID:
+            self.stack.append((tag_low, hidden, unwrap))
 
     def handle_endtag(self, tag):
         if tag in VOID or not self.stack:

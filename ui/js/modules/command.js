@@ -2677,7 +2677,7 @@ export function renderCommandModule(container, tabParams = {}) {
 
     const overdueScheduledTasks = activeTasks.filter((tk) => {
       if (tk.completed_cycle === todayKey) return false;
-      const due = resolveTaskDueDate(tk);
+      const due = getTaskDueDate(tk);
       return Boolean(due && due < todayKey);
     });
     const carryOverBtn =
@@ -2695,7 +2695,7 @@ export function renderCommandModule(container, tabParams = {}) {
               onClick: async () => {
                 for (const tk of overdueScheduledTasks) {
                   try {
-                    saveTaskDueDateLocal(tk.id, todayKey);
+                    setTaskDueDate(tk.id, todayKey);
                     await dispatchAction('task.update', { id: tk.id, due_date: todayKey }, { recordUndo: false, silent: true });
                   } catch {
                     // ignore individual failure
@@ -3334,7 +3334,7 @@ export function renderCommandModule(container, tabParams = {}) {
           class: 'btn btn-ghost btn-sm',
           'data-weekly-review-btn': '1',
           title: tr('Revisión Semanal guiada en 4 pasos rápidos (5 min)', 'Guided 4-step Weekly Review (5 min)'),
-          onClick: () => openWeeklyReviewModal({ onDone: () => renderTodayView(container) }),
+          onClick: () => openWeeklyReviewModal({ onDone: () => renderCommandModule(container, tabParams) }),
         },
         colorIcon('sparkles', 12, '#38BDF8'),
         tr('Revisión Semanal', 'Weekly Review')
@@ -3675,7 +3675,7 @@ export function renderCommandModule(container, tabParams = {}) {
     const rightColumn = h(
       'div',
       { class: 'day-panel-col' },
-      buildCollapsibleRadarWidget({ scope: 'growth', onChanged: () => renderTodayView(container) }),
+      buildCollapsibleRadarWidget({ scope: 'growth', onChanged: () => renderCommandModule(container, tabParams) }),
       wPomodoro,
       wRadar,
       wAreas,
@@ -6629,8 +6629,8 @@ export function openHabitModal(existing = null, { onSaved = null } = {}) {
             }
             if (String(newCatInp.value || '').trim()) addCatBtn();
             try {
-              const res = await dispatchAction('task.save', {
-                id: existing?.id || undefined,
+              const res = await dispatchAction(existing?.id ? 'task.update' : 'task.create', {
+                ...(existing?.id ? { id: existing.id } : {}),
                 title: cleanTitle,
                 category: 'habit',
                 attribute: attrSel.value || 'discipline',
@@ -7413,7 +7413,12 @@ function _legacyRenderContactsModuleUnused(container, tabParams = {}) {
                       type: 'button',
                       class: 'btn btn-danger btn-xs',
                       onClick: async () => {
-                        const ok = await confirmModal(tr('Eliminar contacto', 'Delete contact'), tr(`¿Eliminar a ${c.name} de tu directorio?`, `Remove ${c.name}?`));
+                        const ok = await confirmModal({
+                          title: tr('Eliminar contacto', 'Delete contact'),
+                          message: tr(`¿Eliminar a ${c.name} de tu directorio?`, `Remove ${c.name}?`),
+                          confirmLabel: tr('Eliminar', 'Delete'),
+                          danger: true,
+                        });
                         if (!ok) return;
                         contacts = saveContactsDirectory(contacts.filter((x) => x.id !== c.id));
                         repaint();

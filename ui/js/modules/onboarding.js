@@ -161,7 +161,7 @@ async function applyProfileSideEffects(draft) {
   // Moneda base
   if (draft.currency) {
     try {
-      await callDispatch('treasury.config', { currency: draft.currency });
+      await callDispatch('settings.update', { regional: { currency: draft.currency } });
     } catch {
       // ignore
     }
@@ -175,7 +175,8 @@ async function applyProfileSideEffects(draft) {
         await callDispatch('task.create', {
           title: tr('Organizar cursada · Estudio / Materias', 'Organize coursework · Study / Classes'),
           category: 'daily',
-          priority: 'high',
+          difficulty: 'medium',
+          attribute: 'intellect',
           notes: tr('Creado automáticamente desde tu perfil de estudiante en Onboarding.', 'Created automatically from your student onboarding profile.'),
         });
       }
@@ -253,7 +254,8 @@ async function seedSampleDataFromOnboarding() {
       await callDispatch('task.create', {
         title: tr('Revisar presupuesto mensual (ejemplo)', 'Review monthly budget (sample)'),
         category: 'daily',
-        priority: 'medium',
+        difficulty: 'medium',
+        attribute: 'finance',
         start_date: isoOffset(1),
         due_date: isoOffset(0),
         progress: 40,
@@ -263,7 +265,8 @@ async function seedSampleDataFromOnboarding() {
       await callDispatch('task.create', {
         title: tr('Planificar objetivos de la semana (ejemplo)', 'Plan weekly goals (sample)'),
         category: 'daily',
-        priority: 'high',
+        difficulty: 'high',
+        attribute: 'strategy',
         start_date: isoOffset(0),
         due_date: isoOffset(-3),
         is_milestone: true,
@@ -595,7 +598,7 @@ export function openOnboardingWizard({
                 openRestoreApexVaultModal({
                   onRestored: () => {
                     overlay.remove();
-                    if (typeof onFinished === 'function') onFinished();
+                    if (typeof onComplete === 'function') onComplete();
                   },
                 }),
             },

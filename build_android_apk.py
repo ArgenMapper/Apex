@@ -63,7 +63,13 @@ def run_step(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None
         raise RuntimeError(f"Falló comando {' '.join(cmd[:3])} (code={res.returncode}):\n{detail}")
 
 
-def ensure_debug_keystore(keytool: Path, env: dict[str, str]) -> Path:
+def ensure_debug_keystore(keytool: Path, env: dict[str, str]) -> tuple[Path, str, str, str]:
+    custom_ks = os.environ.get("APEX_ANDROID_KEYSTORE", "").strip()
+    store_pass = os.environ.get("APEX_ANDROID_KEYSTORE_PASS", "").strip() or "aegis_mobile_keystore_2026"
+    key_pass = os.environ.get("APEX_ANDROID_KEY_PASS", "").strip() or store_pass
+    alias = os.environ.get("APEX_ANDROID_KEY_ALIAS", "").strip() or "aegismobile"
+    if custom_ks and Path(custom_ks).is_file():
+        return Path(custom_ks), alias, store_pass, key_pass
     ks_dir = Path(os.environ.get("LOCALAPPDATA", str(tempfile.gettempdir()))) / "AEGIS_Android"
     ks_dir.mkdir(parents=True, exist_ok=True)
     ks_path = ks_dir / "aegis_mobile_release.keystore"
@@ -76,7 +82,7 @@ def ensure_debug_keystore(keytool: Path, env: dict[str, str]) -> Path:
                 "-keystore",
                 str(ks_path),
                 "-alias",
-                "aegismobile",
+                alias,
                 "-keyalg",
                 "RSA",
                 "-keysize",
@@ -84,15 +90,15 @@ def ensure_debug_keystore(keytool: Path, env: dict[str, str]) -> Path:
                 "-validity",
                 "10000",
                 "-storepass",
-                "aegis_mobile_keystore_2026",
+                store_pass,
                 "-keypass",
-                "aegis_mobile_keystore_2026",
+                key_pass,
                 "-dname",
                 "CN=AEGIS Mobile, OU=Studio, O=AEGIS, L=AR, S=AR, C=AR",
             ],
             env=env,
         )
-    return ks_path
+    return ks_path, alias, store_pass, key_pass
 
 
 def build_apk() -> Path:
@@ -208,7 +214,7 @@ def build_apk() -> Path:
         aligned_apk = work / "base-aligned.apk"
         run_step([str(zipalign), "-p", "-f", "4", str(unaligned_apk), str(aligned_apk)], env=env)
 
-        ks_path = ensure_debug_keystore(keytool, env)
+        ks_path, ks_alias, ks_store_pass, ks_key_pass = ensure_debug_keystore(keytool, env)
         signed_tmp = work / "AEGIS_Mobile.apk"
         run_step(
             [
@@ -219,11 +225,11 @@ def build_apk() -> Path:
                 "--ks",
                 str(ks_path),
                 "--ks-key-alias",
-                "aegismobile",
+                ks_alias,
                 "--ks-pass",
-                "pass:aegis_mobile_keystore_2026",
+                f"pass:{ks_store_pass}",
                 "--key-pass",
-                "pass:aegis_mobile_keystore_2026",
+                f"pass:{ks_key_pass}",
                 "--out",
                 str(signed_tmp),
                 str(aligned_apk),

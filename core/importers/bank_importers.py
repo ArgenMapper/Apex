@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import datetime as _dt
 import io
+import math
 import re
 import unicodedata
 import zlib
@@ -156,7 +157,7 @@ def parse_amount_to_cents(raw: Any) -> int | None:
     if raw is None or isinstance(raw, bool):
         return None
     if isinstance(raw, (int, float)):
-        if raw != raw:  # NaN
+        if not math.isfinite(float(raw)):
             return None
         return int(round(float(raw) * 100))
 
@@ -215,6 +216,8 @@ def parse_amount_to_cents(raw: Any) -> int | None:
     try:
         val = float(normalized)
     except ValueError:
+        return None
+    if not math.isfinite(val):
         return None
     cents = int(round(abs(val) * 100))
     return -cents if neg else cents
@@ -372,9 +375,15 @@ def _extract_pdf_text_lines_pure_python(raw: bytes) -> list[str]:
             continue
         # Intentar descomprimir FlateDecode si corresponde
         decompressed: bytes | None = None
+        max_decomp = 16 * 1024 * 1024
         for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
             try:
-                decompressed = zlib.decompress(chunk, wbits)
+                dobj = zlib.decompressobj(wbits)
+                out = dobj.decompress(chunk, max_decomp)
+                if len(out) <= max_decomp and not dobj.unconsumed_tail:
+                    decompressed = out
+                else:
+                    decompressed = b""
                 break
             except Exception:
                 continue
@@ -687,7 +696,7 @@ def apply_categorization_rules(
         if any(kw in desc_norm for kw in keywords):
             return (cat, None)
 
-    return ("salary" if kind == "income" else "general", None)
+    return ("general", None)
 
 
 def build_import_preview(
@@ -713,7 +722,10 @@ def build_import_preview(
     deb_idx = col_index.get(str(eff_map.get("debit_col") or ""), -1)
     cred_idx = col_index.get(str(eff_map.get("credit_col") or ""), -1)
     amount_mode = str(eff_map.get("amount_mode") or "single")
-    skip_rows = max(0, min(50, int(eff_map.get("skip_rows") or 0)))
+    try:
+        skip_rows = max(0, min(50, int(eff_map.get("skip_rows") or 0)))
+    except (TypeError, ValueError):
+        skip_rows = 0
 
     # Índice de transacciones existentes por (date, amount_cents) y (date, amount_cents, kind)
     existing_exact: dict[tuple[str, int, str], str] = {}

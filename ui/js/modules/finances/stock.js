@@ -393,6 +393,7 @@ export function isItemLowStock(item) {
   if (!item || (item.status && item.status !== 'active')) return false;
   if ((item.kind || 'consumable') !== 'consumable') return false;
   if (item.mode === 'percent') {
+    if (safeNum(item.sealed_spares, 0) > 0) return false;
     const pct = Math.max(0, Math.min(100, safeNum(item.remaining_pct, 0)));
     const thr = item.min_threshold !== undefined && item.min_threshold !== null ? safeNum(item.min_threshold, 20) : 20;
     return pct <= 0 || pct <= thr;

@@ -4344,6 +4344,27 @@
         layoutChanged = true;
       }
     }
+    let goalChanged = false;
+    if (typeof prefs.paperFont === 'string' && prefs.paperFont.trim()) {
+      const cleanFont = prefs.paperFont.trim();
+      state.config.editor.font_family = cleanFont;
+      state.config.editor.custom_font = true;
+      if (state.project?.styles) {
+        state.project.styles.fontFamily = cleanFont;
+      }
+      document.documentElement.style.setProperty('--editor-font', `"${cleanFont}", Georgia, serif`);
+      document.documentElement.style.setProperty('--doc-font', cleanFont);
+      typChanged = true;
+    }
+    if (prefs.lineHeight !== undefined && prefs.lineHeight !== null && prefs.lineHeight !== '') {
+      const lhNum = Number(prefs.lineHeight);
+      if (Number.isFinite(lhNum) && lhNum >= 1.0 && lhNum <= 3.0) {
+        state.config.editor.line_height = lhNum;
+        document.documentElement.style.setProperty('--editor-lh', String(lhNum));
+        document.documentElement.style.setProperty('--doc-line-height', String(lhNum));
+        typChanged = true;
+      }
+    }
     if (typeof prefs.fontSize === 'number' && prefs.fontSize >= 12 && prefs.fontSize <= 24) {
       state.config.editor.font_size = Math.round(prefs.fontSize);
       typChanged = true;
@@ -4371,19 +4392,36 @@
       state.config.dashboard.goal_level = 'custom';
       state.config.dashboard.custom_goal_words = Math.round(prefs.streakGoalWords);
       state.config.dashboard.goal = Math.round(prefs.streakGoalWords);
+      goalChanged = true;
     }
 
-    if (typChanged && typeof applyEditorTypographyVars === 'function') {
-      applyEditorTypographyVars();
+    if (typChanged) {
+      if (typeof applyEditorTypographyVars === 'function') {
+        applyEditorTypographyVars();
+      }
+      const zoomLbl = `${state.config.editor.zoom || 100}%`;
+      const zv1 = document.getElementById('zoom-val');
+      const zv2 = document.getElementById('aegis-zoom-val');
+      if (zv1) zv1.textContent = zoomLbl;
+      if (zv2) zv2.textContent = zoomLbl;
     }
     if (layoutChanged) {
+      if (typeof renderTopChrome === 'function') {
+        renderTopChrome();
+      }
       if (typeof renderPagesStack === 'function' && !state.ui?.homeOpen) {
         renderPagesStack();
       }
       window.StrataV8?.applyPageLayout?.();
       window.StrataPagination?.schedule?.(35);
     }
-    if (typeof scheduleConfigSave === 'function') {
+    if (goalChanged) {
+      try { window.StrataGoals?.render?.(); } catch (_e) {}
+      if (typeof updateStatusBar === 'function') {
+        try { updateStatusBar(); } catch (_e) {}
+      }
+    }
+    if (!prefs._fromBoot && typeof scheduleConfigSave === 'function') {
       scheduleConfigSave();
     }
   }
@@ -4557,10 +4595,14 @@
       overlay.remove();
       _strataTourCleanup = null;
       if (returnToAegis) {
-        if (window.strataDesktop?.aegisSwitchApp) {
-          window.strataDesktop.aegisSwitchApp('hub', '');
-        } else if (window.strataDesktop?.returnToAegisHub) {
-          window.strataDesktop.returnToAegisHub();
+        if (typeof window.__aegisSwitchApp === 'function') {
+          window.__aegisSwitchApp('hub', '');
+        } else if (typeof window.pyBridge?.switchAegisApp === 'function') {
+          window.pyBridge.switchAegisApp('hub', '');
+        } else if (typeof window.__aegisReturnToHub === 'function') {
+          window.__aegisReturnToHub();
+        } else if (typeof window.pyBridge?.returnToHub === 'function') {
+          window.pyBridge.returnToHub();
         }
       }
     };
@@ -5148,7 +5190,7 @@
         selFriend.className = 'aegis-collab-input';
         friends.forEach((f) => {
           const opt = document.createElement('option');
-          opt.value = f.id;
+          opt.value = f.id || f.user_id || '';
           opt.textContent = `${f.display_name || f.email || 'Amigo'} (${f.friend_code || ''})`;
           selFriend.appendChild(opt);
         });
@@ -5289,7 +5331,13 @@
       _strataCtrlAltChordArmed = false;
       e.preventDefault();
       e.stopPropagation();
-      try { window.strataDesktop?.quickToggleAegis?.(); } catch (_err) {}
+      try {
+        if (typeof window.pyBridge?.quickToggleAegis === 'function') {
+          window.pyBridge.quickToggleAegis();
+        } else if (typeof window.pyBridge?.returnToHub === 'function') {
+          window.pyBridge.returnToHub();
+        }
+      } catch (_err) {}
     }
   }, true);
 
@@ -5299,7 +5347,13 @@
       const isAltGr = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
       if (!isAltGr && e.code !== 'AltRight') {
         e.preventDefault();
-        try { window.strataDesktop?.quickToggleAegis?.(); } catch (_err) {}
+        try {
+          if (typeof window.pyBridge?.quickToggleAegis === 'function') {
+            window.pyBridge.quickToggleAegis();
+          } else if (typeof window.pyBridge?.returnToHub === 'function') {
+            window.pyBridge.returnToHub();
+          }
+        } catch (_err) {}
       }
     }
   }, true);

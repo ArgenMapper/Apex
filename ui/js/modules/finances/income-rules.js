@@ -474,7 +474,7 @@ export function buildIncomeRulesConfigPanel(tr, { onSaved = null, compact = fals
       if (store.commandState?.treasury) {
         store.commandState.treasury.income_rules = JSON.parse(JSON.stringify(rules));
       }
-      await dispatchAction('treasury.config', { income_rules: rules }, { recordUndo: false, silent: true });
+      await dispatchAction('treasury.config', { income_rules: rules }, { recordUndo: false, silent: typeof onSaved === 'function' });
       showToast(trText('Reglas de clasificación de ingresos guardadas.', 'Income classification rules saved.'), 'success', 1600);
       if (typeof onSaved === 'function') onSaved(rules);
     } catch (err) {

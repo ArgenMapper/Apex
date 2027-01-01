@@ -151,7 +151,8 @@ export function extractFinanceEntertainmentSubscriptions(commandState) {
   const cs = commandState || {};
   const tr = cs.treasury || {};
   const userPlatforms = Array.isArray(cs.media_tracker?.platforms) ? cs.media_tracker.platforms : [];
-  const currYm = new Date().toISOString().slice(0, 7);
+  const _nowPb = new Date();
+  const currYm = `${_nowPb.getFullYear()}-${String(_nowPb.getMonth() + 1).padStart(2, '0')}`;
   const results = [];
   const seen = new Set();
 
